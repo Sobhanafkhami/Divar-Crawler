@@ -44,3 +44,49 @@
 - Phase 5: Flet desktop application (6 screens).
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 2: Backend Foundation
+
+### 1. What Was Implemented
+- Implemented `Settings` configuration (`backend/app/core/config.py`) loading PostgreSQL, API, compliance delay floors (`>= 2.5s`), and data quality thresholds from `.env`.
+- Implemented structured logging (`structlog`), optional `X-API-Key` security (`secrets.compare_digest`), and standardized FastAPI exception handlers.
+- Designed and implemented all 7 PostgreSQL ORM models (`sources`, `neighborhoods`, `listings`, `listing_snapshots`, `collection_jobs`, `collection_logs`, `data_quality_reports`) with `UniqueConstraint("source", "listing_id")`, `BIGINT` pricing columns, composite indexes, and SQLite-compatible PK variants for unit/integration testing.
+- Created Alembic environment (`alembic.ini`, `migrations/env.py`) and initial migration (`0001_initial_schema`).
+- Built Persian text/digit normalization utility (`backend/app/utils/persian_text.py`), curated Tehran 22-district neighborhood reference map, idempotent seed service (`seed.py`), CLI script (`scripts/seed_neighborhoods.py`), Docker Compose `db` service (`postgres:16-alpine` on host port `5433` to avoid colliding with pre-existing local Postgres on `5432`), and FastAPI `/health` entrypoint.
+
+### 2. Files Created or Modified
+- `backend/__init__.py`, `backend/app/__init__.py`, `backend/app/main.py`
+- `backend/app/core/{__init__.py,config.py,logging.py,security.py,exceptions.py}`
+- `backend/app/database/{__init__.py,base.py,session.py,tehran_neighborhoods.py,seed.py}`
+- `backend/app/models/{__init__.py,source.py,neighborhood.py,listing.py,listing_snapshot.py,collection_job.py,collection_log.py,data_quality_report.py}`
+- `backend/app/utils/{__init__.py,persian_text.py}`
+- `alembic.ini`, `migrations/{env.py,script.py.mako,versions/0001_initial_schema.py}`
+- `scripts/seed_neighborhoods.py`, `docker-compose.yml`, `.env.example`, `requirements.txt`, `pyproject.toml`
+
+### 3. Tests Performed
+- Started PostgreSQL 16 via `docker compose up -d db` and waited for healthcheck.
+- Ran `alembic upgrade head` against PostgreSQL 16.
+- Ran `scripts/seed_neighborhoods.py --sync-divar` to seed `sources` and Tehran `neighborhoods`.
+- Verified FastAPI `/health` endpoint via `TestClient(app)` against live PostgreSQL 16.
+- Inspected PostgreSQL tables and row counts via `psql`.
+
+### 4. Actual Results
+- Notice: Host port `5432` was already allocated by an existing user container (`postgres_db`); Compose PostgreSQL 16 service was bound to host port `5433` cleanly.
+- Discovered and resolved missing `greenlet` dependency required by `sqlalchemy[asyncio]` (installed `greenlet-3.5.6` binary wheel and pinned in `requirements.txt`).
+- `alembic upgrade head` succeeded cleanly, creating all 7 application tables + `alembic_version`.
+- `seed_neighborhoods.py --sync-divar` inserted `sources=1` (`divar`) and `neighborhoods=525` (`232` mapped to municipal districts 1–22; remaining left `NULL`).
+- `/health` returned HTTP `200` with `{"status": "ok", "database": "connected", "version": "0.1.0"}`.
+
+### 5. Known Limitations
+- Only `health` route is exposed so far; REST API endpoints for crawler, listings, statistics, quality, and export will be implemented in Phases 4 and 6.
+- 293 niche/sub-neighborhood entries imported from `places-web.json` do not yet have municipal district numbers mapped and intentionally remain `NULL` rather than guessed.
+
+### 6. Remaining Tasks
+- Phase 3: Modular crawler engine, compliance guardrails, and Divar SSR/fixture adapters.
+- Phase 4: Normalization pipeline, deduplication, historical snapshots, and FastAPI REST endpoints.
+- Phase 5: Flet desktop application (6 screens).
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+

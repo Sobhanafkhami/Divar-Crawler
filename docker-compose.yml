@@ -1,0 +1,25 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: homescope_divar_pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-homescope_divar}
+      POSTGRES_USER: ${POSTGRES_USER:-homescope}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homescope_dev_pg16}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-homescope} -d ${POSTGRES_DB:-homescope_divar}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
