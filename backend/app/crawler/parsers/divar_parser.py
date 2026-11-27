@@ -11,6 +11,7 @@ from bs4 import BeautifulSoup
 from backend.app.crawler.base import (
     AccessRestrictedError,
     DiscoveredListingRef,
+    EmptySSRShellError,
     PageFetchResult,
     RawListingRecord,
 )
@@ -172,8 +173,26 @@ class DivarParser:
         post = cp.get("post") or {}
         jsonld_apt = self._find_apartment_jsonld(html)
 
+        sections = post.get("sections") or {}
+        if isinstance(sections, list):
+            sections = {
+                s.get("section_name", f"SEC_{i}"): s.get("widgets", [])
+                for i, s in enumerate(sections)
+                if isinstance(s, dict)
+            }
+
+        has_post_token = bool(str(post.get("token") or "").strip())
+        has_sections_data = bool(
+            isinstance(sections, dict)
+            and (sections.get("LIST_DATA") or sections.get("DESCRIPTION"))
+        )
+        if not has_post_token and not has_sections_data and jsonld_apt is None:
+            raise EmptySSRShellError(
+                f"Detail page returned an empty SPA shell without SSR listing data: {source_url}"
+            )
+
         listing_id = (
-            post.get("token")
+            str(post.get("token") or "").strip()
             or (fallback_ref.listing_id if fallback_ref else None)
             or self.extract_token_from_url(source_url)
             or ""
@@ -192,14 +211,6 @@ class DivarParser:
             fallback_ref.neighborhood_raw if fallback_ref else None
         )
         neighborhood_slug = webengage.get("district")
-
-        sections = post.get("sections") or {}
-        if isinstance(sections, list):
-            sections = {
-                s.get("section_name", f"SEC_{i}"): s.get("widgets", [])
-                for i, s in enumerate(sections)
-                if isinstance(s, dict)
-            }
 
         # Title & Published Timestamp
         published_at_raw: Optional[str] = None
@@ -311,6 +322,11 @@ class DivarParser:
                         if mk and mv:
                             extra_attributes[mk] = mv
 
+        # Enrich total floors from modal extra_attributes when floor_raw has no 'از'
+        total_floors_extra = extra_attributes.get("تعداد کل طبقات ساختمان")
+        if floor_raw and total_floors_extra and "از" not in floor_raw and "/" not in floor_raw:
+            floor_raw = f"{floor_raw} از {total_floors_extra}"
+
         # JSON-LD / fallback ref enrichment if SSR widgets were partial
         if not area_raw and jsonld_apt:
             fs = (jsonld_apt.get("floorSize") or {}).get("value")
@@ -355,8 +371,11 @@ class DivarParser:
         if isinstance(webengage.get("price"), (int, float)) and webengage["price"] > 0:
             price_numeric_hint = int(webengage["price"])
 
+        canonical_short_url = f"https://divar.ir/v/{listing_id}" if listing_id else source_url
+
         safe_raw_payload = {
             "token": listing_id,
+            "canonical_url": source_url,
             "category_slug": webengage.get("category") or webengage.get("cat_3"),
             "district_slug": neighborhood_slug,
             "neighborhood_persian": neighborhood_raw,
@@ -368,7 +387,7 @@ class DivarParser:
         return RawListingRecord(
             listing_id=listing_id,
             source="divar",
-            source_url=source_url,
+            source_url=canonical_short_url,
             category=category,
             title=title,
             published_at_raw=published_at_raw,

@@ -88,6 +88,9 @@ class CrawlerWorkerManager:
 
         allowed_districts = set(config.districts)
         allowed_nb_slugs = {s.strip() for s in config.neighborhoods if s.strip()}
+        # Selecting all 22 Tehran districts means include all Tehran (even unmapped niche neighborhoods)
+        if len(allowed_districts) >= 22 and not allowed_nb_slugs:
+            allowed_districts = set()
 
         def ref_matches_scope(ref: DiscoveredListingRef) -> bool:
             if not allowed_districts and not allowed_nb_slugs:

@@ -11,7 +11,11 @@ from backend.app.core.logging import get_logger
 from backend.app.database.tehran_neighborhoods import TEHRAN_NEIGHBORHOODS
 from backend.app.models.neighborhood import Neighborhood
 from backend.app.models.source import Source
-from backend.app.utils.persian_text import normalize_neighborhood_key, normalize_persian_text
+from backend.app.utils.persian_text import (
+    normalize_neighborhood_exact_key,
+    normalize_neighborhood_key,
+    normalize_persian_text,
+)
 
 logger = get_logger(__name__)
 
@@ -61,12 +65,11 @@ async def seed_tehran_neighborhoods(
     existing_rows = (await session.execute(existing_stmt)).scalars().all()
     by_slug = {row.slug: row for row in existing_rows}
 
-    curated_by_norm = {}
+    curated_by_exact = {}
     for ref in TEHRAN_NEIGHBORHOODS:
-        norm = normalize_neighborhood_key(ref.original_name)
-        curated_by_norm[norm] = ref
+        curated_by_exact[normalize_neighborhood_exact_key(ref.original_name)] = ref
         for alias in ref.aliases:
-            curated_by_norm[normalize_neighborhood_key(alias)] = ref
+            curated_by_exact[normalize_neighborhood_exact_key(alias)] = ref
 
         if ref.slug not in by_slug:
             nb = Neighborhood(
@@ -83,6 +86,14 @@ async def seed_tehran_neighborhoods(
             by_slug[ref.slug] = nb
             created += 1
 
+    # Also update existing unmapped DB rows if an exact curated match now exists
+    for existing_nb in existing_rows:
+        exact_k = normalize_neighborhood_exact_key(existing_nb.original_name)
+        match = curated_by_exact.get(exact_k)
+        if match is not None:
+            existing_nb.district = match.district_label
+            existing_nb.district_number = match.district_number
+
     if extra_divar_places:
         for place in extra_divar_places:
             if str(place.get("parent")) != "1" or str(place.get("type")) != "4":
@@ -91,8 +102,10 @@ async def seed_tehran_neighborhoods(
             name = str(place.get("name") or "").strip()
             if not slug or not name:
                 continue
-            norm = normalize_neighborhood_key(name)
-            curated_match = curated_by_norm.get(norm)
+            exact_k = normalize_neighborhood_exact_key(name)
+            curated_match = curated_by_exact.get(exact_k)
+            if curated_match is None and "(" not in name:
+                curated_match = curated_by_exact.get(normalize_neighborhood_key(name))
             if slug in by_slug:
                 existing_nb = by_slug[slug]
                 if existing_nb.divar_place_id is None and place.get("id") is not None:

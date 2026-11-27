@@ -79,15 +79,19 @@ class CrawlerConfigPage:
             width=220,
             keyboard_type=ft.KeyboardType.NUMBER,
         )
-        self.delay_label = ft.Text("Request Delay: 3.5s (Permitted Floor >= 2.5s)", color=TEXT_PRIMARY, size=13)
+        self.delay_label = ft.Text(
+            "Request Delay: 6.0s (Permitted Floor >= 2.5s; 8-15s recommended for multi-page SSR)",
+            color=TEXT_PRIMARY,
+            size=13,
+        )
         self.delay_slider = ft.Slider(
             min=2.5,
-            max=15.0,
-            divisions=25,
-            value=3.5,
+            max=30.0,
+            divisions=55,
+            value=6.0,
             label="{value}s",
             on_change=self._on_delay_change,
-            width=420,
+            width=460,
         )
         self.start_btn = ft.FilledButton(
             content="Start Collection Job",
@@ -97,8 +101,10 @@ class CrawlerConfigPage:
         self.root = self._build()
 
     def _on_delay_change(self, e: ft.ControlEvent) -> None:
-        val = max(2.5, round(float(self.delay_slider.value or 3.5), 1))
-        self.delay_label.value = f"Request Delay: {val:.1f}s (Permitted Floor >= 2.5s)"
+        val = max(2.5, round(float(self.delay_slider.value or 6.0), 1))
+        self.delay_label.value = (
+            f"Request Delay: {val:.1f}s (Permitted Floor >= 2.5s; 8-15s recommended for multi-page SSR)"
+        )
         if self.page:
             self.page.update()
 

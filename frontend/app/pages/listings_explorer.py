@@ -61,6 +61,7 @@ class ListingsExplorerPage:
                 ft.DataColumn(label="Year", numeric=True),
                 ft.DataColumn(label="Price (Toman)"),
                 ft.DataColumn(label="Status"),
+                ft.DataColumn(label="Link"),
                 ft.DataColumn(label="Inspect"),
             ],
             rows=[],
@@ -174,6 +175,7 @@ class ListingsExplorerPage:
         rows: list[ft.DataRow] = []
         for item in items:
             lid = str(item.get("listing_id", ""))
+            source_url = str(item.get("source_url") or (f"https://divar.ir/v/{lid}" if lid else ""))
             status_str = "valid" if item.get("is_valid") else "rejected"
             rows.append(
                 ft.DataRow(
@@ -187,6 +189,15 @@ class ListingsExplorerPage:
                         ft.DataCell(ft.Text(str(item.get("construction_year") or "—"), size=12, color=TEXT_PRIMARY)),
                         ft.DataCell(ft.Text(format_toman(item.get("price_amount")), size=12, color=TEXT_PRIMARY)),
                         ft.DataCell(build_status_badge(status_str)),
+                        ft.DataCell(
+                            ft.TextButton(
+                                content="Open Ad",
+                                icon=ft.Icons.OPEN_IN_NEW,
+                                url=source_url or None,
+                                tooltip=source_url,
+                                disabled=not bool(source_url),
+                            )
+                        ),
                         ft.DataCell(
                             ft.OutlinedButton(
                                 content="Inspect",

@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from backend.app.crawler.base import CrawlConfig
+from backend.app.crawler.base import CrawlConfig, DiscoveredListingRef, EmptySSRShellError, PageFetchResult, SourceAdapter
+from backend.app.crawler.engine import CrawlerEngine
 from backend.app.crawler.scheduler.worker import CrawlerWorkerManager
 from backend.app.repositories.job_repo import JobRepository
 from backend.app.repositories.quality_repo import QualityRepository
@@ -78,3 +79,63 @@ async def test_crawler_pause_resume_stop_controls(test_db_factory) -> None:
         job = await job_repo.get_job(session, job_id)
         assert job is not None
         assert job.status in {"stopped", "completed"}
+
+
+@pytest.mark.asyncio
+async def test_engine_stops_cleanly_on_detail_empty_ssr_shell_without_ghost_records() -> None:
+    class _ThrottleAdapter(SourceAdapter):
+        adapter_name = "throttle_test"
+        source_code = "divar"
+
+        async def discover_page(self, config: CrawlConfig, page_number: int) -> PageFetchResult:
+            return PageFetchResult(
+                page_number=1,
+                page_url="https://divar.ir/s/tehran/buy-apartment",
+                refs=[
+                    DiscoveredListingRef("tokA", "https://divar.ir/v/tokA"),
+                    DiscoveredListingRef("tokB", "https://divar.ir/v/tokB"),
+                ],
+                has_next_page=True,
+            )
+
+        async def fetch_detail(self, ref: DiscoveredListingRef, config: CrawlConfig):
+            raise EmptySSRShellError(f"Empty SPA shell for {ref.listing_id}")
+
+    saved_calls = 0
+
+    async def on_record(_rec) -> str:
+        nonlocal saved_calls
+        saved_calls += 1
+        return "saved"
+
+    engine = CrawlerEngine(
+        adapter=_ThrottleAdapter(),
+        config=CrawlConfig(adapter="divar_public_ssr", limit=10, max_pages=3, request_delay_sec=2.5),
+        on_record=on_record,
+    )
+    stats = await engine.run()
+    assert saved_calls == 0
+    assert stats.records_processed == 0
+    assert stats.status == "stopped_restricted"
+    assert "SPA shell" in (stats.stop_reason or "")
+
+
+@pytest.mark.asyncio
+async def test_select_all_22_districts_includes_unmapped_neighborhoods(test_db_factory) -> None:
+    worker = CrawlerWorkerManager(test_db_factory)
+    job_repo = JobRepository()
+    cfg = CrawlConfig(
+        adapter="divar_fixture",
+        districts=list(range(1, 23)),
+        limit=50,
+        max_pages=5,
+        request_delay_sec=2.5,
+        mode="initial",
+        fixture_dir=str(V1_DIR),
+    )
+    job_id = await worker.start_job(cfg)
+    await worker.wait_for_current(timeout=15.0)
+    async with test_db_factory() as session:
+        job = await job_repo.get_job(session, job_id)
+        assert job is not None
+        assert job.records_processed == 12  # Includes fixTok12 ('محله نمونه ناشناخته')

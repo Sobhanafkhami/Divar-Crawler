@@ -116,6 +116,7 @@ def test_all_six_screens_instantiate_and_render_mock_data() -> None:
         }
     )
     assert len(exp.table.rows) == 1
+    assert exp.table.rows[0].cells[9].content.url == "https://divar.ir/v/fixTok01"
 
     qual: DataQualityPage = pages[4]
     qual.apply_quality_data(
@@ -134,6 +135,7 @@ def test_all_six_screens_instantiate_and_render_mock_data() -> None:
             "flagged_listings": [
                 {
                     "listing_id": "fixTok05",
+                    "source_url": "https://divar.ir/v/fixTok05",
                     "neighborhood": "نارمک",
                     "area_sqm": 75.0,
                     "price_raw": "۸,۵۰۰,۰۰۰,۰۰۰",
@@ -144,6 +146,7 @@ def test_all_six_screens_instantiate_and_render_mock_data() -> None:
         }
     )
     assert len(qual.table.rows) == 1
+    assert qual.table.rows[0].cells[6].content.url == "https://divar.ir/v/fixTok05"
 
     export_page: DatasetExportPage = pages[5]
     export_params = export_page._collect_params()

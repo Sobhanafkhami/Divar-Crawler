@@ -20,6 +20,7 @@ from backend.app.repositories.listing_repo import ListingRepository
 ML_READY_COLUMNS = [
     "listing_id",
     "source",
+    "source_url",
     "published_at",
     "collected_at",
     "district",

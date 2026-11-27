@@ -139,7 +139,8 @@ TEHRAN_NEIGHBORHOODS: tuple[NeighborhoodRef, ...] = (
     NeighborhoodRef("آذربایجان", "azarbaijan", 10),
     NeighborhoodRef("هفت چنار", "haft-chenar", 10),
     # District 11
-    NeighborhoodRef("راه‌آهن", "rah-ahan-tehran", 11, ("راه آهن", "مختاری")),
+    NeighborhoodRef("راه‌آهن", "rah-ahan-tehran", 11, ("راه آهن",)),
+    NeighborhoodRef("مختاری", "mokhtari", 11),
     NeighborhoodRef("منیریه", "monirieh", 11),
     NeighborhoodRef("جمهوری", "jomhouri", 11),
     NeighborhoodRef("گمرک", "gomrok", 11),
@@ -203,6 +204,7 @@ TEHRAN_NEIGHBORHOODS: tuple[NeighborhoodRef, ...] = (
     NeighborhoodRef("شهرری", "shahr-e-rey", 20, ("ری", "شهر ری")),
     NeighborhoodRef("شهادت", "shahadat", 20),
     NeighborhoodRef("جوانمرد قصاب", "javanmard-e-ghassab", 20),
+    NeighborhoodRef("عباس‌آباد (شهرری)", "abbasabad-rey", 20, ("عباس آباد (شهرری)", "عباس آباد شهرری")),
     # District 21
     NeighborhoodRef("تهرانسر", "tehransar", 21),
     NeighborhoodRef("شهرک آزادی", "shahrak-e-azadi", 21),
@@ -213,7 +215,7 @@ TEHRAN_NEIGHBORHOODS: tuple[NeighborhoodRef, ...] = (
     NeighborhoodRef("چیتگر", "chitgar", 22, ("دریاچه چیتگر", "دریاچه شهدای خلیج فارس")),
     NeighborhoodRef("آبشار تهران (دریاچه)", "abshar-tehran", 22, ("آبشار تهران",)),
     NeighborhoodRef("دهکده المپیک", "dehkadeh-olampik", 22),
-    NeighborhoodRef("شهرک راه‌آهن", "shahrak-e-rah-ahan", 22, ("شهرک راه آهن", "شهرک گلستان")),
+    NeighborhoodRef("شهرک راه‌آهن", "shahrak-e-rah-ahan", 22, ("شهرک راه آهن", "شهرک گلستان", "گلستان (شهرک راه آهن)", "گلستان")),
     NeighborhoodRef("آزادشهر", "azadshahr-tehran", 22),
     NeighborhoodRef("پیکان شهر", "peykan-shahr", 22),
     NeighborhoodRef("زیبادشت", "zibadasht", 22),

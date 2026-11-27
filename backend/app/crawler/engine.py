@@ -199,7 +199,7 @@ class CrawlerEngine:
                             self.stats.records_updated += 1
                         elif outcome == "rejected":
                             self.stats.records_rejected += 1
-                    except (AccessRestrictedError, RobotsDisallowedError):
+                    except (AccessRestrictedError, RobotsDisallowedError, EmptySSRShellError):
                         raise
                     except Exception as exc:
                         self.stats.error_count += 1
@@ -224,9 +224,12 @@ class CrawlerEngine:
             self.stats.error_count += 1
             await self._emit_log("WARNING", "access_restricted", str(exc))
         except EmptySSRShellError as exc:
-            self.stats.status = "completed"
-            self.stats.stop_reason = str(exc)
-            await self._emit_log("WARNING", "ssr_empty_shell", str(exc))
+            self.stats.status = "completed" if self.stats.records_processed > 0 else "stopped_restricted"
+            self.stats.stop_reason = (
+                f"{exc} — Stopped cleanly without saving incomplete SPA shells. "
+                "Increase Request Delay (10-20s) or pause briefly before incremental resume."
+            )
+            await self._emit_log("WARNING", "ssr_empty_shell", self.stats.stop_reason)
         except Exception as exc:
             self.stats.status = "failed"
             self.stats.stop_reason = str(exc)

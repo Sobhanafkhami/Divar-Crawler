@@ -13,6 +13,7 @@ from backend.app.crawler.base import (
     AccessRestrictedError,
     CrawlConfig,
     DiscoveredListingRef,
+    EmptySSRShellError,
     PageFetchResult,
     RawListingRecord,
     RobotsDisallowedError,
@@ -44,8 +45,10 @@ class DivarPublicSSRAdapter(SourceAdapter):
         self,
         settings: Optional[Settings] = None,
         client: Optional[httpx.AsyncClient] = None,
+        ssr_cooldown_sec: Optional[float] = None,
     ) -> None:
         self.settings = settings or get_settings()
+        self._ssr_cooldown_sec = ssr_cooldown_sec
         self._owns_client = client is None
         self._client = client or httpx.AsyncClient(
             follow_redirects=True,
@@ -125,21 +128,45 @@ class DivarPublicSSRAdapter(SourceAdapter):
             return base
         return f"{base}?page={page_number - 1}"
 
+    def _effective_cooldown(self, config: CrawlConfig) -> float:
+        if self._ssr_cooldown_sec is not None:
+            return self._ssr_cooldown_sec
+        return max(20.0, config.request_delay_sec * 4.0)
+
     async def discover_page(self, config: CrawlConfig, page_number: int) -> PageFetchResult:
         url = self.build_browse_url(config, page_number)
         final_url, html = await self._polite_get(url, config.request_delay_sec)
-        return self._parser.parse_browse_page(html, page_number=page_number, page_url=final_url)
+        result = self._parser.parse_browse_page(html, page_number=page_number, page_url=final_url)
+        if result.is_empty_ssr_shell:
+            cooldown = self._effective_cooldown(config)
+            logger.warning("ssr_cooldown_retry", kind="browse", url=final_url, cooldown_sec=cooldown)
+            await asyncio.sleep(cooldown)
+            final_url, html = await self._polite_get(url, config.request_delay_sec)
+            result = self._parser.parse_browse_page(html, page_number=page_number, page_url=final_url)
+        return result
 
     async def fetch_detail(
         self, ref: DiscoveredListingRef, config: CrawlConfig
     ) -> RawListingRecord:
         final_url, html = await self._polite_get(ref.url, config.request_delay_sec)
-        return self._parser.parse_detail_page(
-            html,
-            source_url=final_url,
-            fallback_ref=ref,
-            category=config.category,
-        )
+        try:
+            return self._parser.parse_detail_page(
+                html,
+                source_url=final_url,
+                fallback_ref=ref,
+                category=config.category,
+            )
+        except EmptySSRShellError:
+            cooldown = self._effective_cooldown(config)
+            logger.warning("ssr_cooldown_retry", kind="detail", url=final_url, cooldown_sec=cooldown)
+            await asyncio.sleep(cooldown)
+            final_url, html = await self._polite_get(ref.url, config.request_delay_sec)
+            return self._parser.parse_detail_page(
+                html,
+                source_url=final_url,
+                fallback_ref=ref,
+                category=config.category,
+            )
 
     async def close(self) -> None:
         if self._owns_client:

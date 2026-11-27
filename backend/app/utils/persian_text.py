@@ -66,6 +66,17 @@ def normalize_persian_text(text: str, *, preserve_newlines: bool = False) -> str
     return cleaned
 
 
+def normalize_neighborhood_exact_key(name: str) -> str:
+    """Normalize Persian chars/digits/ZWNJ/spaces while preserving parenthetical qualifiers."""
+    text = normalize_persian_text(name)
+    text = text.replace("\u200c", " ")
+    text = re.sub(r"[-_/]+", " ", text)
+    text = re.sub(r"\s*\(\s*", " (", text)
+    text = re.sub(r"\s*\)\s*", ") ", text)
+    text = _MULTI_SPACE_RE.sub(" ", text).strip()
+    return text
+
+
 def normalize_neighborhood_key(name: str) -> str:
     """Produce a canonical lookup key for neighborhood comparison (removes ZWNJ/punctuation)."""
     text = normalize_persian_text(name)

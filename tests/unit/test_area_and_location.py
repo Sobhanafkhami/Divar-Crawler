@@ -52,6 +52,18 @@ def test_location_resolver_preserves_raw_and_maps_verified_district() -> None:
     assert loc_unknown.district_number is None
     assert loc_unknown.neighborhood == "محله نمونه ناشناخته"
 
+    loc_rey = resolver.resolve(
+        city="تهران", neighborhood_raw="عباس‌آباد (شهرری)", neighborhood_slug=None
+    )
+    assert loc_rey.district == "منطقه 20"
+    assert loc_rey.district_number == 20
+
+    loc_golestan = resolver.resolve(
+        city="تهران", neighborhood_raw="گلستان (شهرک راه آهن)", neighborhood_slug=None
+    )
+    assert loc_golestan.district == "منطقه 22"
+    assert loc_golestan.district_number == 22
+
 
 def test_description_pii_redaction() -> None:
     text, length, norm = sanitize_description(

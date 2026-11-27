@@ -64,6 +64,7 @@ class DataQualityPage:
                 ft.DataColumn(label="Price (Raw)"),
                 ft.DataColumn(label="Score", numeric=True),
                 ft.DataColumn(label="Flags"),
+                ft.DataColumn(label="Link"),
                 ft.DataColumn(label="Inspect"),
             ],
             rows=[],
@@ -123,6 +124,7 @@ class DataQualityPage:
         rows: list[ft.DataRow] = []
         for item in payload.get("flagged_listings") or []:
             lid = str(item.get("listing_id", ""))
+            source_url = str(item.get("source_url") or (f"https://divar.ir/v/{lid}" if lid else ""))
             flags_str = ", ".join(item.get("quality_flags") or [])
             rows.append(
                 ft.DataRow(
@@ -133,6 +135,15 @@ class DataQualityPage:
                         ft.DataCell(ft.Text(str(item.get("price_raw") or format_toman(item.get("price_amount"))), size=12, color=TEXT_PRIMARY)),
                         ft.DataCell(ft.Text(f"{float(item.get('quality_score', 0.0)):.2f}", size=12, color=TEXT_PRIMARY)),
                         ft.DataCell(ft.Text(flags_str, size=11, color=COLOR_WARNING)),
+                        ft.DataCell(
+                            ft.TextButton(
+                                content="Open Ad",
+                                icon=ft.Icons.OPEN_IN_NEW,
+                                url=source_url or None,
+                                tooltip=source_url,
+                                disabled=not bool(source_url),
+                            )
+                        ),
                         ft.DataCell(
                             ft.OutlinedButton(
                                 content="Inspect",

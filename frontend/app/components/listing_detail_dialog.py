@@ -34,8 +34,12 @@ def open_listing_detail_dialog(page: ft.Page, detail_payload: dict[str, Any]) ->
         for flag in flags
     ]
 
+    lid = str(listing.get("listing_id") or "")
+    source_url = str(listing.get("source_url") or (f"https://divar.ir/v/{lid}" if lid else ""))
+
     info_rows = [
-        ("Listing ID", listing.get("listing_id")),
+        ("Listing ID", lid),
+        ("Listing URL", source_url or "—"),
         ("Title", listing.get("title")),
         ("District / Neighborhood", f"{listing.get('district') or '—'} / {listing.get('neighborhood') or '—'}"),
         ("Raw Neighborhood", listing.get("neighborhood_raw")),
@@ -122,10 +126,16 @@ def open_listing_detail_dialog(page: ft.Page, detail_payload: dict[str, Any]) ->
             ),
         ),
         actions=[
+            ft.FilledButton(
+                content="Open Ad on Divar",
+                icon=ft.Icons.OPEN_IN_NEW,
+                url=source_url or None,
+                disabled=not bool(source_url),
+            ),
             ft.TextButton(
                 content="Close",
                 on_click=lambda _e: page.pop_dialog(),
-            )
+            ),
         ],
     )
     page.show_dialog(dialog)

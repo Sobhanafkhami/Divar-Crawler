@@ -39,6 +39,7 @@ async def test_export_all_formats_and_ml_anti_leakage(api_client) -> None:
     for leaked in ML_LEAKAGE_COLUMNS:
         assert leaked not in prev["columns"]
     assert "price_amount" in prev["columns"]
+    assert "source_url" in prev["columns"]
 
     # 2. Export ML-ready Parquet and verify via pyarrow
     r_pq = await client.get(
@@ -51,6 +52,8 @@ async def test_export_all_formats_and_ml_anti_leakage(api_client) -> None:
     assert len(df) >= 5
     assert df["price_amount"].isna().sum() == 0
     assert df["area_sqm"].isna().sum() == 0
+    assert "source_url" in df.columns
+    assert all(str(u).startswith("https://divar.ir/v/") for u in df["source_url"])
     for leaked in ML_LEAKAGE_COLUMNS:
         assert leaked not in df.columns
     assert df["is_outlier"].any() == False  # noqa: E712

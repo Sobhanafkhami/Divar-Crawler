@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from backend.app.crawler.adapters.divar_fixture import DivarFixtureAdapter
-from backend.app.crawler.base import CrawlConfig
+from backend.app.crawler.base import CrawlConfig, DiscoveredListingRef, EmptySSRShellError
 from backend.app.crawler.parsers.divar_parser import DivarParser
 
 FIXTURE_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "divar_ssr"
@@ -57,3 +57,38 @@ async def test_fixture_adapter_discover_and_fetch_detail() -> None:
     assert detail.listing_id == "fixTok02"
     assert detail.neighborhood_raw == "سعادت‌آباد"
     assert detail.balcony is False
+    assert detail.source_url == "https://divar.ir/v/fixTok02"
+
+
+def test_empty_detail_spa_shell_raises_error_instead_of_ghost_record() -> None:
+    parser = DivarParser()
+    empty_detail_html = (
+        '<!doctype html><html><head>'
+        '<script>window.__PRELOADED_STATE__ = {"currentPost":{"renderPostSuccess":true,"post":{"token":"","sections":{}}}};</script>'
+        '</head><body></body></html>'
+    )
+    fallback = DiscoveredListingRef(
+        listing_id="ghost123",
+        url="https://divar.ir/v/ghost123",
+        title="Ghost Title",
+        neighborhood_raw="ستارخان",
+    )
+    with pytest.raises(EmptySSRShellError):
+        parser.parse_detail_page(empty_detail_html, source_url=fallback.url, fallback_ref=fallback)
+
+
+def test_parse_detail_page_enriches_total_floors_from_modal() -> None:
+    parser = DivarParser()
+    html = (
+        '<!doctype html><html><head><script>'
+        'window.__PRELOADED_STATE__ = {"currentPost":{"post":{"token":"tokFloor9","sections":{'
+        '"LIST_DATA":['
+        '{"widgetType":"UNEXPANDABLE_ROW","dto":{"widget_type":"UNEXPANDABLE_ROW","data":{"title":"طبقه","value":"۳"}}},'
+        '{"widgetType":"SELECTOR_ROW","dto":{"widget_type":"SELECTOR_ROW","data":{"title":"سایر ویژگی‌ها و امکانات",'
+        '"action":{"payload":{"modal_page":{"widget_list":[{"widget_type":"UNEXPANDABLE_ROW","data":{"title":"تعداد کل طبقات ساختمان","value":"۵"}}]}}}}}}'
+        ']}}}};'
+        '</script></head><body></body></html>'
+    )
+    rec = parser.parse_detail_page(html, source_url="https://divar.ir/v/tokFloor9/long-slug")
+    assert rec.floor_raw == "3 از 5" or rec.floor_raw == "۳ از ۵"
+    assert rec.source_url == "https://divar.ir/v/tokFloor9"
