@@ -91,3 +91,30 @@ async def test_end_to_end_api_endpoints(api_client) -> None:
     assert qdata["live_summary"]["total_records"] == 12
     assert qdata["live_summary"]["ambiguous_currency_count"] == 1
     assert qdata["live_summary"]["duplicate_listing_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_api_key_access_control(api_client, monkeypatch) -> None:
+    """Verify X-API-Key protection when API_KEY is configured."""
+    from backend.app.core.config import Settings, get_settings
+
+    client, _worker = api_client
+    monkeypatch.setenv("API_KEY", "test-secret-token-123")
+    get_settings.cache_clear()
+    try:
+        r_missing = await client.get("/api/v1/statistics")
+        assert r_missing.status_code == 401
+
+        r_wrong = await client.get(
+            "/api/v1/statistics", headers={"X-API-Key": "wrong-key"}
+        )
+        assert r_wrong.status_code == 401
+
+        r_ok = await client.get(
+            "/api/v1/statistics", headers={"X-API-Key": "test-secret-token-123"}
+        )
+        assert r_ok.status_code == 200
+    finally:
+        monkeypatch.delenv("API_KEY", raising=False)
+        get_settings.cache_clear()
+        assert isinstance(get_settings(), Settings)
