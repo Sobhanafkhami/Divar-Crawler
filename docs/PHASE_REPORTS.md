@@ -47,6 +47,38 @@
 
 ---
 
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 5: Flet Desktop Application
 
 ### 1. What Was Implemented
@@ -86,6 +118,38 @@
 ### 6. Remaining Tasks
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 ---
@@ -131,6 +195,38 @@
 
 ---
 
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 5: Flet Desktop Application
 
 ### 1. What Was Implemented
@@ -170,6 +266,38 @@
 ### 6. Remaining Tasks
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 
@@ -217,6 +345,38 @@
 
 ---
 
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 5: Flet Desktop Application
 
 ### 1. What Was Implemented
@@ -256,6 +416,38 @@
 ### 6. Remaining Tasks
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 ---
@@ -301,6 +493,38 @@
 
 ---
 
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 5: Flet Desktop Application
 
 ### 1. What Was Implemented
@@ -340,6 +564,38 @@
 ### 6. Remaining Tasks
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 
@@ -391,6 +647,38 @@
 
 ---
 
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 5: Flet Desktop Application
 
 ### 1. What Was Implemented
@@ -430,6 +718,38 @@
 ### 6. Remaining Tasks
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 ---
@@ -475,6 +795,38 @@
 
 ---
 
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 5: Flet Desktop Application
 
 ### 1. What Was Implemented
@@ -514,6 +866,38 @@
 ### 6. Remaining Tasks
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 
@@ -561,6 +945,38 @@
 
 ---
 
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 5: Flet Desktop Application
 
 ### 1. What Was Implemented
@@ -600,6 +1016,38 @@
 ### 6. Remaining Tasks
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 ---
@@ -645,6 +1093,38 @@
 
 ---
 
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 5: Flet Desktop Application
 
 ### 1. What Was Implemented
@@ -684,6 +1164,38 @@
 ### 6. Remaining Tasks
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 6: Dataset Export & Machine Learning Readiness
+
+### 1. What Was Implemented
+- Implemented `ExportService` (`backend/app/services/export_service.py`) supporting `csv` (UTF-8 BOM `utf-8-sig`), `json`, and `parquet` (`pyarrow` with Snappy compression and explicit typed schema fallback for empty queries) across three tiers: `raw`, `cleaned`, and `ml_ready`.
+- Implemented `GET /api/v1/export` and `GET /api/v1/export/preview` (`backend/app/api/v1/export.py`) supporting filtering by date range, district, neighborhood, property type, minimum quality score, price range, quality flag, `include_raw`, and `exclude_outliers`.
+- Enforced strict ML anti-leakage contract on `ml_ready`: sets `price_amount` as target, guarantees zero null `price_amount`/`area_sqm` and zero duplicates, and excludes `price_per_sqm`, `price_per_sqm_raw`, `price_raw`, `price_currency`, `price_unit`, `price_type`, `raw_payload`, `description`, and `normalized_description`.
+- Added CLI export utility (`scripts/export_dataset.py`) and integration tests verifying round-trip parsing and anti-leakage assertions.
+
+### 2. Files Created or Modified
+- `backend/app/services/export_service.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/router.py`
+- `scripts/export_dataset.py`
+- `tests/integration/test_export_and_ml_readiness.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/integration/test_export_and_ml_readiness.py -v` verifying `ml_ready` Parquet via `pyarrow.parquet.read_table`, `raw` JSON preservation of flagged records, `cleaned` UTF-8 BOM CSV round-trip, and empty-filter Parquet schema safety.
+
+### 4. Actual Results
+- `test_export_all_formats_and_ml_anti_leakage` passed (`1 passed in 1.86s`).
+- Verified zero target leakage columns appear in `ml_ready` exports, while `raw` preserves all 12 fixture records including ambiguous-currency and duplicate rows.
+
+### 5. Known Limitations
+- Full Docker Compose packaging (`backend` + `db`), end-to-end live verification against PostgreSQL 16, and `README.md` documentation remain in Phase 7.
+
+### 6. Remaining Tasks
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 
