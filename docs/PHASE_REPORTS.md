@@ -47,6 +47,49 @@
 
 ---
 
+## Phase 5: Flet Desktop Application
+
+### 1. What Was Implemented
+- Introspected `flet==1.1.4` and `flet_charts==1.1.4` APIs to ensure full compatibility (`ft.run`, `ft.Padding`, `ft.Border`, `page.show_dialog`, `Dropdown.on_select`, `BarChart`/`LineChart`/`PieChart`).
+- Built modular desktop UI under `frontend/app/` strictly separated from `backend/` and communicating exclusively via FastAPI HTTP REST (`ApiClient` in `frontend/app/services/api_client.py`).
+- Implemented all 6 required screens:
+  1. `DashboardPage`: 8 KPI cards + 4 `flet_charts` visualizations driven strictly by `GET /api/v1/statistics`.
+  2. `CrawlerConfigPage`: Tehran 22 municipal district multi-select, neighborhood filter, category selector (`apartment_sell` active, v2 categories disabled/marked roadmap), adapter selector (`divar_public_ssr` / `divar_fixture`), collection limits, delay slider clamped to `>= 2.5s`, initial/incremental toggle, compliance notice.
+  3. `LiveMonitoringPage`: Job status badge, progress bar, Pause/Resume/Stop controls, live counters, structured log viewer, and non-blocking 2-second async polling (`page.run_task`).
+  4. `ListingsExplorerPage`: Search & multi-criteria filter bar (district, neighborhood, price range, area range, bedrooms, year, date) + paginated `DataTable` + inspection modal (`listing_detail_dialog.py`) displaying raw vs. normalized fields and historical price snapshots.
+  5. `DataQualityPage`: Aggregated quality cards, quality-flag dropdown filter, flagged listings table, and direct CSV export of flagged subsets.
+  6. `DatasetExportPage`: Format selector (`CSV`, `JSON`, `Parquet`), tier selector (`ml_ready`, `cleaned`, `raw`) with explicit anti-leakage notice, filters, schema preview, and file download into `exports/`.
+- Added launcher scripts (`scripts/run_backend.py`, `scripts/run_frontend.py`).
+
+### 2. Files Created or Modified
+- `frontend/__init__.py`, `frontend/app/{__init__.py,main.py}`
+- `frontend/app/theme/{__init__.py,tokens.py}`
+- `frontend/app/services/{__init__.py,api_client.py}`
+- `frontend/app/state/{__init__.py,app_state.py}`
+- `frontend/app/components/{__init__.py,kpi_card.py,status_badge.py,charts.py,listing_detail_dialog.py}`
+- `frontend/app/pages/{__init__.py,dashboard.py,crawler_config.py,live_monitoring.py,listings_explorer.py,data_quality.py,dataset_export.py}`
+- `scripts/{run_backend.py,run_frontend.py}`
+- `tests/unit/test_frontend_components.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/unit/test_frontend_components.py -v` verifying AST-level zero-backend-import enforcement across `frontend/` and instantiating all 6 screens, charts, and the listing inspection dialog against mocked REST payloads.
+
+### 4. Actual Results
+- `test_frontend_has_zero_backend_imports` and `test_all_six_screens_instantiate_and_render_mock_data` passed cleanly.
+- Verified `CrawlerConfigPage` enforces the `>= 2.5s` delay floor and `DatasetExportPage` defaults to leakage-free `ml_ready` Parquet export.
+
+### 5. Known Limitations
+- Export buttons in Screens 5 and 6 call `/api/v1/export` and `/api/v1/export/preview`, which are completed in Phase 6.
+- Live visual window execution with real FastAPI + PostgreSQL 16 is verified in Phase 7 E2E testing.
+
+### 6. Remaining Tasks
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 4: Data Pipeline, Historical Snapshots, and REST API
 
 ### 1. What Was Implemented
@@ -85,6 +128,49 @@
 - Phase 5: Flet desktop application (6 screens).
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 5: Flet Desktop Application
+
+### 1. What Was Implemented
+- Introspected `flet==1.1.4` and `flet_charts==1.1.4` APIs to ensure full compatibility (`ft.run`, `ft.Padding`, `ft.Border`, `page.show_dialog`, `Dropdown.on_select`, `BarChart`/`LineChart`/`PieChart`).
+- Built modular desktop UI under `frontend/app/` strictly separated from `backend/` and communicating exclusively via FastAPI HTTP REST (`ApiClient` in `frontend/app/services/api_client.py`).
+- Implemented all 6 required screens:
+  1. `DashboardPage`: 8 KPI cards + 4 `flet_charts` visualizations driven strictly by `GET /api/v1/statistics`.
+  2. `CrawlerConfigPage`: Tehran 22 municipal district multi-select, neighborhood filter, category selector (`apartment_sell` active, v2 categories disabled/marked roadmap), adapter selector (`divar_public_ssr` / `divar_fixture`), collection limits, delay slider clamped to `>= 2.5s`, initial/incremental toggle, compliance notice.
+  3. `LiveMonitoringPage`: Job status badge, progress bar, Pause/Resume/Stop controls, live counters, structured log viewer, and non-blocking 2-second async polling (`page.run_task`).
+  4. `ListingsExplorerPage`: Search & multi-criteria filter bar (district, neighborhood, price range, area range, bedrooms, year, date) + paginated `DataTable` + inspection modal (`listing_detail_dialog.py`) displaying raw vs. normalized fields and historical price snapshots.
+  5. `DataQualityPage`: Aggregated quality cards, quality-flag dropdown filter, flagged listings table, and direct CSV export of flagged subsets.
+  6. `DatasetExportPage`: Format selector (`CSV`, `JSON`, `Parquet`), tier selector (`ml_ready`, `cleaned`, `raw`) with explicit anti-leakage notice, filters, schema preview, and file download into `exports/`.
+- Added launcher scripts (`scripts/run_backend.py`, `scripts/run_frontend.py`).
+
+### 2. Files Created or Modified
+- `frontend/__init__.py`, `frontend/app/{__init__.py,main.py}`
+- `frontend/app/theme/{__init__.py,tokens.py}`
+- `frontend/app/services/{__init__.py,api_client.py}`
+- `frontend/app/state/{__init__.py,app_state.py}`
+- `frontend/app/components/{__init__.py,kpi_card.py,status_badge.py,charts.py,listing_detail_dialog.py}`
+- `frontend/app/pages/{__init__.py,dashboard.py,crawler_config.py,live_monitoring.py,listings_explorer.py,data_quality.py,dataset_export.py}`
+- `scripts/{run_backend.py,run_frontend.py}`
+- `tests/unit/test_frontend_components.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/unit/test_frontend_components.py -v` verifying AST-level zero-backend-import enforcement across `frontend/` and instantiating all 6 screens, charts, and the listing inspection dialog against mocked REST payloads.
+
+### 4. Actual Results
+- `test_frontend_has_zero_backend_imports` and `test_all_six_screens_instantiate_and_render_mock_data` passed cleanly.
+- Verified `CrawlerConfigPage` enforces the `>= 2.5s` delay floor and `DatasetExportPage` defaults to leakage-free `ml_ready` Parquet export.
+
+### 5. Known Limitations
+- Export buttons in Screens 5 and 6 call `/api/v1/export` and `/api/v1/export/preview`, which are completed in Phase 6.
+- Live visual window execution with real FastAPI + PostgreSQL 16 is verified in Phase 7 E2E testing.
+
+### 6. Remaining Tasks
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 ---
@@ -131,6 +217,49 @@
 
 ---
 
+## Phase 5: Flet Desktop Application
+
+### 1. What Was Implemented
+- Introspected `flet==1.1.4` and `flet_charts==1.1.4` APIs to ensure full compatibility (`ft.run`, `ft.Padding`, `ft.Border`, `page.show_dialog`, `Dropdown.on_select`, `BarChart`/`LineChart`/`PieChart`).
+- Built modular desktop UI under `frontend/app/` strictly separated from `backend/` and communicating exclusively via FastAPI HTTP REST (`ApiClient` in `frontend/app/services/api_client.py`).
+- Implemented all 6 required screens:
+  1. `DashboardPage`: 8 KPI cards + 4 `flet_charts` visualizations driven strictly by `GET /api/v1/statistics`.
+  2. `CrawlerConfigPage`: Tehran 22 municipal district multi-select, neighborhood filter, category selector (`apartment_sell` active, v2 categories disabled/marked roadmap), adapter selector (`divar_public_ssr` / `divar_fixture`), collection limits, delay slider clamped to `>= 2.5s`, initial/incremental toggle, compliance notice.
+  3. `LiveMonitoringPage`: Job status badge, progress bar, Pause/Resume/Stop controls, live counters, structured log viewer, and non-blocking 2-second async polling (`page.run_task`).
+  4. `ListingsExplorerPage`: Search & multi-criteria filter bar (district, neighborhood, price range, area range, bedrooms, year, date) + paginated `DataTable` + inspection modal (`listing_detail_dialog.py`) displaying raw vs. normalized fields and historical price snapshots.
+  5. `DataQualityPage`: Aggregated quality cards, quality-flag dropdown filter, flagged listings table, and direct CSV export of flagged subsets.
+  6. `DatasetExportPage`: Format selector (`CSV`, `JSON`, `Parquet`), tier selector (`ml_ready`, `cleaned`, `raw`) with explicit anti-leakage notice, filters, schema preview, and file download into `exports/`.
+- Added launcher scripts (`scripts/run_backend.py`, `scripts/run_frontend.py`).
+
+### 2. Files Created or Modified
+- `frontend/__init__.py`, `frontend/app/{__init__.py,main.py}`
+- `frontend/app/theme/{__init__.py,tokens.py}`
+- `frontend/app/services/{__init__.py,api_client.py}`
+- `frontend/app/state/{__init__.py,app_state.py}`
+- `frontend/app/components/{__init__.py,kpi_card.py,status_badge.py,charts.py,listing_detail_dialog.py}`
+- `frontend/app/pages/{__init__.py,dashboard.py,crawler_config.py,live_monitoring.py,listings_explorer.py,data_quality.py,dataset_export.py}`
+- `scripts/{run_backend.py,run_frontend.py}`
+- `tests/unit/test_frontend_components.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/unit/test_frontend_components.py -v` verifying AST-level zero-backend-import enforcement across `frontend/` and instantiating all 6 screens, charts, and the listing inspection dialog against mocked REST payloads.
+
+### 4. Actual Results
+- `test_frontend_has_zero_backend_imports` and `test_all_six_screens_instantiate_and_render_mock_data` passed cleanly.
+- Verified `CrawlerConfigPage` enforces the `>= 2.5s` delay floor and `DatasetExportPage` defaults to leakage-free `ml_ready` Parquet export.
+
+### 5. Known Limitations
+- Export buttons in Screens 5 and 6 call `/api/v1/export` and `/api/v1/export/preview`, which are completed in Phase 6.
+- Live visual window execution with real FastAPI + PostgreSQL 16 is verified in Phase 7 E2E testing.
+
+### 6. Remaining Tasks
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 4: Data Pipeline, Historical Snapshots, and REST API
 
 ### 1. What Was Implemented
@@ -169,6 +298,49 @@
 - Phase 5: Flet desktop application (6 screens).
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 5: Flet Desktop Application
+
+### 1. What Was Implemented
+- Introspected `flet==1.1.4` and `flet_charts==1.1.4` APIs to ensure full compatibility (`ft.run`, `ft.Padding`, `ft.Border`, `page.show_dialog`, `Dropdown.on_select`, `BarChart`/`LineChart`/`PieChart`).
+- Built modular desktop UI under `frontend/app/` strictly separated from `backend/` and communicating exclusively via FastAPI HTTP REST (`ApiClient` in `frontend/app/services/api_client.py`).
+- Implemented all 6 required screens:
+  1. `DashboardPage`: 8 KPI cards + 4 `flet_charts` visualizations driven strictly by `GET /api/v1/statistics`.
+  2. `CrawlerConfigPage`: Tehran 22 municipal district multi-select, neighborhood filter, category selector (`apartment_sell` active, v2 categories disabled/marked roadmap), adapter selector (`divar_public_ssr` / `divar_fixture`), collection limits, delay slider clamped to `>= 2.5s`, initial/incremental toggle, compliance notice.
+  3. `LiveMonitoringPage`: Job status badge, progress bar, Pause/Resume/Stop controls, live counters, structured log viewer, and non-blocking 2-second async polling (`page.run_task`).
+  4. `ListingsExplorerPage`: Search & multi-criteria filter bar (district, neighborhood, price range, area range, bedrooms, year, date) + paginated `DataTable` + inspection modal (`listing_detail_dialog.py`) displaying raw vs. normalized fields and historical price snapshots.
+  5. `DataQualityPage`: Aggregated quality cards, quality-flag dropdown filter, flagged listings table, and direct CSV export of flagged subsets.
+  6. `DatasetExportPage`: Format selector (`CSV`, `JSON`, `Parquet`), tier selector (`ml_ready`, `cleaned`, `raw`) with explicit anti-leakage notice, filters, schema preview, and file download into `exports/`.
+- Added launcher scripts (`scripts/run_backend.py`, `scripts/run_frontend.py`).
+
+### 2. Files Created or Modified
+- `frontend/__init__.py`, `frontend/app/{__init__.py,main.py}`
+- `frontend/app/theme/{__init__.py,tokens.py}`
+- `frontend/app/services/{__init__.py,api_client.py}`
+- `frontend/app/state/{__init__.py,app_state.py}`
+- `frontend/app/components/{__init__.py,kpi_card.py,status_badge.py,charts.py,listing_detail_dialog.py}`
+- `frontend/app/pages/{__init__.py,dashboard.py,crawler_config.py,live_monitoring.py,listings_explorer.py,data_quality.py,dataset_export.py}`
+- `scripts/{run_backend.py,run_frontend.py}`
+- `tests/unit/test_frontend_components.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/unit/test_frontend_components.py -v` verifying AST-level zero-backend-import enforcement across `frontend/` and instantiating all 6 screens, charts, and the listing inspection dialog against mocked REST payloads.
+
+### 4. Actual Results
+- `test_frontend_has_zero_backend_imports` and `test_all_six_screens_instantiate_and_render_mock_data` passed cleanly.
+- Verified `CrawlerConfigPage` enforces the `>= 2.5s` delay floor and `DatasetExportPage` defaults to leakage-free `ml_ready` Parquet export.
+
+### 5. Known Limitations
+- Export buttons in Screens 5 and 6 call `/api/v1/export` and `/api/v1/export/preview`, which are completed in Phase 6.
+- Live visual window execution with real FastAPI + PostgreSQL 16 is verified in Phase 7 E2E testing.
+
+### 6. Remaining Tasks
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 
@@ -219,6 +391,49 @@
 
 ---
 
+## Phase 5: Flet Desktop Application
+
+### 1. What Was Implemented
+- Introspected `flet==1.1.4` and `flet_charts==1.1.4` APIs to ensure full compatibility (`ft.run`, `ft.Padding`, `ft.Border`, `page.show_dialog`, `Dropdown.on_select`, `BarChart`/`LineChart`/`PieChart`).
+- Built modular desktop UI under `frontend/app/` strictly separated from `backend/` and communicating exclusively via FastAPI HTTP REST (`ApiClient` in `frontend/app/services/api_client.py`).
+- Implemented all 6 required screens:
+  1. `DashboardPage`: 8 KPI cards + 4 `flet_charts` visualizations driven strictly by `GET /api/v1/statistics`.
+  2. `CrawlerConfigPage`: Tehran 22 municipal district multi-select, neighborhood filter, category selector (`apartment_sell` active, v2 categories disabled/marked roadmap), adapter selector (`divar_public_ssr` / `divar_fixture`), collection limits, delay slider clamped to `>= 2.5s`, initial/incremental toggle, compliance notice.
+  3. `LiveMonitoringPage`: Job status badge, progress bar, Pause/Resume/Stop controls, live counters, structured log viewer, and non-blocking 2-second async polling (`page.run_task`).
+  4. `ListingsExplorerPage`: Search & multi-criteria filter bar (district, neighborhood, price range, area range, bedrooms, year, date) + paginated `DataTable` + inspection modal (`listing_detail_dialog.py`) displaying raw vs. normalized fields and historical price snapshots.
+  5. `DataQualityPage`: Aggregated quality cards, quality-flag dropdown filter, flagged listings table, and direct CSV export of flagged subsets.
+  6. `DatasetExportPage`: Format selector (`CSV`, `JSON`, `Parquet`), tier selector (`ml_ready`, `cleaned`, `raw`) with explicit anti-leakage notice, filters, schema preview, and file download into `exports/`.
+- Added launcher scripts (`scripts/run_backend.py`, `scripts/run_frontend.py`).
+
+### 2. Files Created or Modified
+- `frontend/__init__.py`, `frontend/app/{__init__.py,main.py}`
+- `frontend/app/theme/{__init__.py,tokens.py}`
+- `frontend/app/services/{__init__.py,api_client.py}`
+- `frontend/app/state/{__init__.py,app_state.py}`
+- `frontend/app/components/{__init__.py,kpi_card.py,status_badge.py,charts.py,listing_detail_dialog.py}`
+- `frontend/app/pages/{__init__.py,dashboard.py,crawler_config.py,live_monitoring.py,listings_explorer.py,data_quality.py,dataset_export.py}`
+- `scripts/{run_backend.py,run_frontend.py}`
+- `tests/unit/test_frontend_components.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/unit/test_frontend_components.py -v` verifying AST-level zero-backend-import enforcement across `frontend/` and instantiating all 6 screens, charts, and the listing inspection dialog against mocked REST payloads.
+
+### 4. Actual Results
+- `test_frontend_has_zero_backend_imports` and `test_all_six_screens_instantiate_and_render_mock_data` passed cleanly.
+- Verified `CrawlerConfigPage` enforces the `>= 2.5s` delay floor and `DatasetExportPage` defaults to leakage-free `ml_ready` Parquet export.
+
+### 5. Known Limitations
+- Export buttons in Screens 5 and 6 call `/api/v1/export` and `/api/v1/export/preview`, which are completed in Phase 6.
+- Live visual window execution with real FastAPI + PostgreSQL 16 is verified in Phase 7 E2E testing.
+
+### 6. Remaining Tasks
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 4: Data Pipeline, Historical Snapshots, and REST API
 
 ### 1. What Was Implemented
@@ -257,6 +472,49 @@
 - Phase 5: Flet desktop application (6 screens).
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 5: Flet Desktop Application
+
+### 1. What Was Implemented
+- Introspected `flet==1.1.4` and `flet_charts==1.1.4` APIs to ensure full compatibility (`ft.run`, `ft.Padding`, `ft.Border`, `page.show_dialog`, `Dropdown.on_select`, `BarChart`/`LineChart`/`PieChart`).
+- Built modular desktop UI under `frontend/app/` strictly separated from `backend/` and communicating exclusively via FastAPI HTTP REST (`ApiClient` in `frontend/app/services/api_client.py`).
+- Implemented all 6 required screens:
+  1. `DashboardPage`: 8 KPI cards + 4 `flet_charts` visualizations driven strictly by `GET /api/v1/statistics`.
+  2. `CrawlerConfigPage`: Tehran 22 municipal district multi-select, neighborhood filter, category selector (`apartment_sell` active, v2 categories disabled/marked roadmap), adapter selector (`divar_public_ssr` / `divar_fixture`), collection limits, delay slider clamped to `>= 2.5s`, initial/incremental toggle, compliance notice.
+  3. `LiveMonitoringPage`: Job status badge, progress bar, Pause/Resume/Stop controls, live counters, structured log viewer, and non-blocking 2-second async polling (`page.run_task`).
+  4. `ListingsExplorerPage`: Search & multi-criteria filter bar (district, neighborhood, price range, area range, bedrooms, year, date) + paginated `DataTable` + inspection modal (`listing_detail_dialog.py`) displaying raw vs. normalized fields and historical price snapshots.
+  5. `DataQualityPage`: Aggregated quality cards, quality-flag dropdown filter, flagged listings table, and direct CSV export of flagged subsets.
+  6. `DatasetExportPage`: Format selector (`CSV`, `JSON`, `Parquet`), tier selector (`ml_ready`, `cleaned`, `raw`) with explicit anti-leakage notice, filters, schema preview, and file download into `exports/`.
+- Added launcher scripts (`scripts/run_backend.py`, `scripts/run_frontend.py`).
+
+### 2. Files Created or Modified
+- `frontend/__init__.py`, `frontend/app/{__init__.py,main.py}`
+- `frontend/app/theme/{__init__.py,tokens.py}`
+- `frontend/app/services/{__init__.py,api_client.py}`
+- `frontend/app/state/{__init__.py,app_state.py}`
+- `frontend/app/components/{__init__.py,kpi_card.py,status_badge.py,charts.py,listing_detail_dialog.py}`
+- `frontend/app/pages/{__init__.py,dashboard.py,crawler_config.py,live_monitoring.py,listings_explorer.py,data_quality.py,dataset_export.py}`
+- `scripts/{run_backend.py,run_frontend.py}`
+- `tests/unit/test_frontend_components.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/unit/test_frontend_components.py -v` verifying AST-level zero-backend-import enforcement across `frontend/` and instantiating all 6 screens, charts, and the listing inspection dialog against mocked REST payloads.
+
+### 4. Actual Results
+- `test_frontend_has_zero_backend_imports` and `test_all_six_screens_instantiate_and_render_mock_data` passed cleanly.
+- Verified `CrawlerConfigPage` enforces the `>= 2.5s` delay floor and `DatasetExportPage` defaults to leakage-free `ml_ready` Parquet export.
+
+### 5. Known Limitations
+- Export buttons in Screens 5 and 6 call `/api/v1/export` and `/api/v1/export/preview`, which are completed in Phase 6.
+- Live visual window execution with real FastAPI + PostgreSQL 16 is verified in Phase 7 E2E testing.
+
+### 6. Remaining Tasks
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 ---
@@ -303,6 +561,49 @@
 
 ---
 
+## Phase 5: Flet Desktop Application
+
+### 1. What Was Implemented
+- Introspected `flet==1.1.4` and `flet_charts==1.1.4` APIs to ensure full compatibility (`ft.run`, `ft.Padding`, `ft.Border`, `page.show_dialog`, `Dropdown.on_select`, `BarChart`/`LineChart`/`PieChart`).
+- Built modular desktop UI under `frontend/app/` strictly separated from `backend/` and communicating exclusively via FastAPI HTTP REST (`ApiClient` in `frontend/app/services/api_client.py`).
+- Implemented all 6 required screens:
+  1. `DashboardPage`: 8 KPI cards + 4 `flet_charts` visualizations driven strictly by `GET /api/v1/statistics`.
+  2. `CrawlerConfigPage`: Tehran 22 municipal district multi-select, neighborhood filter, category selector (`apartment_sell` active, v2 categories disabled/marked roadmap), adapter selector (`divar_public_ssr` / `divar_fixture`), collection limits, delay slider clamped to `>= 2.5s`, initial/incremental toggle, compliance notice.
+  3. `LiveMonitoringPage`: Job status badge, progress bar, Pause/Resume/Stop controls, live counters, structured log viewer, and non-blocking 2-second async polling (`page.run_task`).
+  4. `ListingsExplorerPage`: Search & multi-criteria filter bar (district, neighborhood, price range, area range, bedrooms, year, date) + paginated `DataTable` + inspection modal (`listing_detail_dialog.py`) displaying raw vs. normalized fields and historical price snapshots.
+  5. `DataQualityPage`: Aggregated quality cards, quality-flag dropdown filter, flagged listings table, and direct CSV export of flagged subsets.
+  6. `DatasetExportPage`: Format selector (`CSV`, `JSON`, `Parquet`), tier selector (`ml_ready`, `cleaned`, `raw`) with explicit anti-leakage notice, filters, schema preview, and file download into `exports/`.
+- Added launcher scripts (`scripts/run_backend.py`, `scripts/run_frontend.py`).
+
+### 2. Files Created or Modified
+- `frontend/__init__.py`, `frontend/app/{__init__.py,main.py}`
+- `frontend/app/theme/{__init__.py,tokens.py}`
+- `frontend/app/services/{__init__.py,api_client.py}`
+- `frontend/app/state/{__init__.py,app_state.py}`
+- `frontend/app/components/{__init__.py,kpi_card.py,status_badge.py,charts.py,listing_detail_dialog.py}`
+- `frontend/app/pages/{__init__.py,dashboard.py,crawler_config.py,live_monitoring.py,listings_explorer.py,data_quality.py,dataset_export.py}`
+- `scripts/{run_backend.py,run_frontend.py}`
+- `tests/unit/test_frontend_components.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/unit/test_frontend_components.py -v` verifying AST-level zero-backend-import enforcement across `frontend/` and instantiating all 6 screens, charts, and the listing inspection dialog against mocked REST payloads.
+
+### 4. Actual Results
+- `test_frontend_has_zero_backend_imports` and `test_all_six_screens_instantiate_and_render_mock_data` passed cleanly.
+- Verified `CrawlerConfigPage` enforces the `>= 2.5s` delay floor and `DatasetExportPage` defaults to leakage-free `ml_ready` Parquet export.
+
+### 5. Known Limitations
+- Export buttons in Screens 5 and 6 call `/api/v1/export` and `/api/v1/export/preview`, which are completed in Phase 6.
+- Live visual window execution with real FastAPI + PostgreSQL 16 is verified in Phase 7 E2E testing.
+
+### 6. Remaining Tasks
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 4: Data Pipeline, Historical Snapshots, and REST API
 
 ### 1. What Was Implemented
@@ -341,6 +642,49 @@
 - Phase 5: Flet desktop application (6 screens).
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 5: Flet Desktop Application
+
+### 1. What Was Implemented
+- Introspected `flet==1.1.4` and `flet_charts==1.1.4` APIs to ensure full compatibility (`ft.run`, `ft.Padding`, `ft.Border`, `page.show_dialog`, `Dropdown.on_select`, `BarChart`/`LineChart`/`PieChart`).
+- Built modular desktop UI under `frontend/app/` strictly separated from `backend/` and communicating exclusively via FastAPI HTTP REST (`ApiClient` in `frontend/app/services/api_client.py`).
+- Implemented all 6 required screens:
+  1. `DashboardPage`: 8 KPI cards + 4 `flet_charts` visualizations driven strictly by `GET /api/v1/statistics`.
+  2. `CrawlerConfigPage`: Tehran 22 municipal district multi-select, neighborhood filter, category selector (`apartment_sell` active, v2 categories disabled/marked roadmap), adapter selector (`divar_public_ssr` / `divar_fixture`), collection limits, delay slider clamped to `>= 2.5s`, initial/incremental toggle, compliance notice.
+  3. `LiveMonitoringPage`: Job status badge, progress bar, Pause/Resume/Stop controls, live counters, structured log viewer, and non-blocking 2-second async polling (`page.run_task`).
+  4. `ListingsExplorerPage`: Search & multi-criteria filter bar (district, neighborhood, price range, area range, bedrooms, year, date) + paginated `DataTable` + inspection modal (`listing_detail_dialog.py`) displaying raw vs. normalized fields and historical price snapshots.
+  5. `DataQualityPage`: Aggregated quality cards, quality-flag dropdown filter, flagged listings table, and direct CSV export of flagged subsets.
+  6. `DatasetExportPage`: Format selector (`CSV`, `JSON`, `Parquet`), tier selector (`ml_ready`, `cleaned`, `raw`) with explicit anti-leakage notice, filters, schema preview, and file download into `exports/`.
+- Added launcher scripts (`scripts/run_backend.py`, `scripts/run_frontend.py`).
+
+### 2. Files Created or Modified
+- `frontend/__init__.py`, `frontend/app/{__init__.py,main.py}`
+- `frontend/app/theme/{__init__.py,tokens.py}`
+- `frontend/app/services/{__init__.py,api_client.py}`
+- `frontend/app/state/{__init__.py,app_state.py}`
+- `frontend/app/components/{__init__.py,kpi_card.py,status_badge.py,charts.py,listing_detail_dialog.py}`
+- `frontend/app/pages/{__init__.py,dashboard.py,crawler_config.py,live_monitoring.py,listings_explorer.py,data_quality.py,dataset_export.py}`
+- `scripts/{run_backend.py,run_frontend.py}`
+- `tests/unit/test_frontend_components.py`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed `pytest tests/unit/test_frontend_components.py -v` verifying AST-level zero-backend-import enforcement across `frontend/` and instantiating all 6 screens, charts, and the listing inspection dialog against mocked REST payloads.
+
+### 4. Actual Results
+- `test_frontend_has_zero_backend_imports` and `test_all_six_screens_instantiate_and_render_mock_data` passed cleanly.
+- Verified `CrawlerConfigPage` enforces the `>= 2.5s` delay floor and `DatasetExportPage` defaults to leakage-free `ml_ready` Parquet export.
+
+### 5. Known Limitations
+- Export buttons in Screens 5 and 6 call `/api/v1/export` and `/api/v1/export/preview`, which are completed in Phase 6.
+- Live visual window execution with real FastAPI + PostgreSQL 16 is verified in Phase 7 E2E testing.
+
+### 6. Remaining Tasks
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 
