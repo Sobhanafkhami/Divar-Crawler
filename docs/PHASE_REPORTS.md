@@ -47,6 +47,49 @@
 
 ---
 
+## Phase 3: Crawler Engine
+
+### 1. What Was Implemented
+- Implemented pure-Python Jalali date conversion and Divar publish timestamp parser (`backend/app/utils/jalali.py`).
+- Built modular crawler abstractions (`CrawlConfig`, `DiscoveredListingRef`, `PageFetchResult`, `RawListingRecord`, `SourceAdapter`, `CrawlRunStats`) and compliance exceptions (`AccessRestrictedError`, `RobotsDisallowedError`, `EmptySSRShellError`, `TransientFetchError`).
+- Implemented strict compliance policy enforcement (`backend/app/crawler/policy.py`): `RobotsComplianceChecker`, UTF-8 URL path encoder, hard minimum request delay (`>= 2.5s`), category/adapter whitelist, and automatic restriction detection (HTTP 401/403/429, CAPTCHA/Turnstile markers, `hasSSRUnauthorizedError`).
+- Implemented `DivarParser` (`backend/app/crawler/parsers/divar_parser.py`) supporting browse discovery and detail extraction from JSON-LD, `window.__PRELOADED_STATE__` (including modal extra features like balcony and map fuzzy/exact location), and BeautifulSoup fallback without touching private contact endpoints.
+- Implemented `DivarPublicSSRAdapter`, deterministic `DivarFixtureAdapter`, `AdapterRegistry`, and cooperative async `CrawlerEngine` (pause/resume/stop, incremental seen-ID stop threshold, structured logging).
+- Generated sanitized Divar SSR HTML fixtures (`12` v1 listings + `2` v2 snapshot update fixtures) and wrote Phase 3 unit tests.
+
+### 2. Files Created or Modified
+- `backend/app/core/exceptions.py`
+- `backend/app/utils/jalali.py`
+- `backend/app/crawler/{__init__.py,base.py,policy.py,registry.py,engine.py}`
+- `backend/app/crawler/parsers/{__init__.py,divar_parser.py}`
+- `backend/app/crawler/adapters/{__init__.py,divar_ssr.py,divar_fixture.py}`
+- `scripts/generate_test_fixtures.py`
+- `tests/fixtures/divar_ssr/...`, `tests/fixtures/divar_ssr_v2/...`
+- `tests/unit/{test_persian_and_jalali.py,test_policy_and_robots.py,test_divar_parser.py}`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Generated deterministic SSR fixtures via `scripts/generate_test_fixtures.py`.
+- Executed `pytest tests/unit/test_persian_and_jalali.py tests/unit/test_policy_and_robots.py tests/unit/test_divar_parser.py -v`.
+- Executed a single polite live parse smoke verification via `DivarPublicSSRAdapter` (`limit=1, max_pages=1, request_delay_sec=3.5`).
+
+### 4. Actual Results
+- All `11` Phase 3 unit tests passed (`11 passed in 0.98s`).
+- Live polite smoke test fetched `https://divar.ir/s/tehran/buy-apartment` (`24` listing refs discovered) and parsed detail page `waFcj2Ey` (`مجیدیه`, `30` sqm, `1` bedroom, `1392`, `6,800,000,000 تومان`, `226,666,000 تومان/متر`, `geo_precision="exact"`, `published_at="2026-11-24T07:08:00+00:00"`).
+
+### 5. Known Limitations
+- As verified in Phase 1, deep browse pages (`?page=2+`) or certain neighborhood sub-URLs may return an empty SSR shell; `CrawlerEngine` intentionally treats `is_empty_ssr_shell=True` as a safe stopping point.
+- District/neighborhood pre-filtering hook and full 10-stage normalization/snapshot persistence are implemented in Phase 4.
+
+### 6. Remaining Tasks
+- Phase 4: Normalization pipeline, deduplication, historical snapshots, and FastAPI REST endpoints.
+- Phase 5: Flet desktop application (6 screens).
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 2: Backend Foundation
 
 ### 1. What Was Implemented
@@ -89,4 +132,47 @@
 - Phase 5: Flet desktop application (6 screens).
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 3: Crawler Engine
+
+### 1. What Was Implemented
+- Implemented pure-Python Jalali date conversion and Divar publish timestamp parser (`backend/app/utils/jalali.py`).
+- Built modular crawler abstractions (`CrawlConfig`, `DiscoveredListingRef`, `PageFetchResult`, `RawListingRecord`, `SourceAdapter`, `CrawlRunStats`) and compliance exceptions (`AccessRestrictedError`, `RobotsDisallowedError`, `EmptySSRShellError`, `TransientFetchError`).
+- Implemented strict compliance policy enforcement (`backend/app/crawler/policy.py`): `RobotsComplianceChecker`, UTF-8 URL path encoder, hard minimum request delay (`>= 2.5s`), category/adapter whitelist, and automatic restriction detection (HTTP 401/403/429, CAPTCHA/Turnstile markers, `hasSSRUnauthorizedError`).
+- Implemented `DivarParser` (`backend/app/crawler/parsers/divar_parser.py`) supporting browse discovery and detail extraction from JSON-LD, `window.__PRELOADED_STATE__` (including modal extra features like balcony and map fuzzy/exact location), and BeautifulSoup fallback without touching private contact endpoints.
+- Implemented `DivarPublicSSRAdapter`, deterministic `DivarFixtureAdapter`, `AdapterRegistry`, and cooperative async `CrawlerEngine` (pause/resume/stop, incremental seen-ID stop threshold, structured logging).
+- Generated sanitized Divar SSR HTML fixtures (`12` v1 listings + `2` v2 snapshot update fixtures) and wrote Phase 3 unit tests.
+
+### 2. Files Created or Modified
+- `backend/app/core/exceptions.py`
+- `backend/app/utils/jalali.py`
+- `backend/app/crawler/{__init__.py,base.py,policy.py,registry.py,engine.py}`
+- `backend/app/crawler/parsers/{__init__.py,divar_parser.py}`
+- `backend/app/crawler/adapters/{__init__.py,divar_ssr.py,divar_fixture.py}`
+- `scripts/generate_test_fixtures.py`
+- `tests/fixtures/divar_ssr/...`, `tests/fixtures/divar_ssr_v2/...`
+- `tests/unit/{test_persian_and_jalali.py,test_policy_and_robots.py,test_divar_parser.py}`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Generated deterministic SSR fixtures via `scripts/generate_test_fixtures.py`.
+- Executed `pytest tests/unit/test_persian_and_jalali.py tests/unit/test_policy_and_robots.py tests/unit/test_divar_parser.py -v`.
+- Executed a single polite live parse smoke verification via `DivarPublicSSRAdapter` (`limit=1, max_pages=1, request_delay_sec=3.5`).
+
+### 4. Actual Results
+- All `11` Phase 3 unit tests passed (`11 passed in 0.98s`).
+- Live polite smoke test fetched `https://divar.ir/s/tehran/buy-apartment` (`24` listing refs discovered) and parsed detail page `waFcj2Ey` (`مجیدیه`, `30` sqm, `1` bedroom, `1392`, `6,800,000,000 تومان`, `226,666,000 تومان/متر`, `geo_precision="exact"`, `published_at="2026-11-24T07:08:00+00:00"`).
+
+### 5. Known Limitations
+- As verified in Phase 1, deep browse pages (`?page=2+`) or certain neighborhood sub-URLs may return an empty SSR shell; `CrawlerEngine` intentionally treats `is_empty_ssr_shell=True` as a safe stopping point.
+- District/neighborhood pre-filtering hook and full 10-stage normalization/snapshot persistence are implemented in Phase 4.
+
+### 6. Remaining Tasks
+- Phase 4: Normalization pipeline, deduplication, historical snapshots, and FastAPI REST endpoints.
+- Phase 5: Flet desktop application (6 screens).
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 

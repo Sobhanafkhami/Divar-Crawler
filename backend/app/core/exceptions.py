@@ -37,7 +37,7 @@ class CompliancePolicyError(DomainError):
     """Raised when requested crawler settings violate source compliance rules."""
 
     def __init__(self, message: str) -> None:
-        super().__init__(message, status_code=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        super().__init__(message, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
