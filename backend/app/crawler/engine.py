@@ -19,6 +19,7 @@ from backend.app.crawler.policy import validate_crawl_config
 RecordHandler = Callable[[RawListingRecord], Awaitable[str]]
 LogHandler = Callable[[str, str, str, Optional[dict[str, Any]]], Awaitable[None]]
 ProgressHandler = Callable[[CrawlRunStats], Awaitable[None]]
+RefFilterHandler = Callable[[Any], bool]
 
 
 class CrawlerEngine:
@@ -32,6 +33,7 @@ class CrawlerEngine:
         on_log: Optional[LogHandler] = None,
         on_progress: Optional[ProgressHandler] = None,
         existing_ids: Optional[set[str]] = None,
+        should_fetch_ref: Optional[RefFilterHandler] = None,
     ) -> None:
         validate_crawl_config(config)
         self.adapter = adapter
@@ -40,6 +42,7 @@ class CrawlerEngine:
         self.on_log = on_log
         self.on_progress = on_progress
         self.existing_ids = existing_ids or set()
+        self.should_fetch_ref = should_fetch_ref
 
         self._pause_event = asyncio.Event()
         self._pause_event.set()  # Set means running (not paused)
@@ -157,6 +160,9 @@ class CrawlerEngine:
                     if ref.listing_id in seen_in_run:
                         continue
                     seen_in_run.add(ref.listing_id)
+
+                    if self.should_fetch_ref is not None and not self.should_fetch_ref(ref):
+                        continue
 
                     if (
                         self.config.mode == "incremental"

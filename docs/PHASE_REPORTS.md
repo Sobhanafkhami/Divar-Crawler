@@ -47,6 +47,48 @@
 
 ---
 
+## Phase 4: Data Pipeline, Historical Snapshots, and REST API
+
+### 1. What Was Implemented
+- Implemented the 10-stage normalization and validation pipeline (`backend/app/crawler/pipelines/`): Persian/Arabic character normalization, Persian/Arabic numeral conversion, room-word parsing, PII phone-number redaction (`sanitizer.py`), strict Toman/Rial currency conversion without silent unit guessing (`price.py`), area/year/floor parsing (`area.py`), Tehran neighborhood & 22-district resolution (`location.py`), SHA-256 content-fingerprint deduplication (`dedup.py`), domain-bound + batch IQR outlier evaluation (`quality.py`), and `ListingProcessor` (`processor.py`).
+- Implemented repository layer (`listing_repo.py`, `snapshot_repo.py`, `job_repo.py`, `neighborhood_repo.py`, `quality_repo.py`) with transaction-safe upserts and append-only `listing_snapshots` tracking `price_changed`, `price_delta`, `attributes_changed`, and `changed_fields`.
+- Implemented non-blocking background job manager (`CrawlerWorkerManager`), `CrawlerService`, `ListingService`, `StatisticsService`, and `QualityService`.
+- Built and mounted FastAPI v1 REST routes (`/api/v1/crawler/{start,pause,resume,stop,status,jobs,jobs/{job_id}}`, `/api/v1/listings`, `/api/v1/listings/{listing_id}`, `/api/v1/statistics`, `/api/v1/data-quality`, `/api/v1/neighborhoods`) with Pydantic validation and optional `X-API-Key` protection.
+- Added unit tests for price parsing, area/floor/location/PII sanitization, deduplication, and quality/outliers, plus async integration tests for snapshot history, crawler lifecycle (pause/resume/stop), and FastAPI endpoints.
+
+### 2. Files Created or Modified
+- `backend/app/crawler/pipelines/{__init__.py,persian.py,sanitizer.py,price.py,area.py,location.py,dedup.py,quality.py,processor.py}`
+- `backend/app/crawler/engine.py` (added `should_fetch_ref` district/neighborhood pre-filter hook)
+- `backend/app/crawler/scheduler/{__init__.py,worker.py}`
+- `backend/app/repositories/{__init__.py,listing_repo.py,snapshot_repo.py,job_repo.py,neighborhood_repo.py,quality_repo.py}`
+- `backend/app/services/{__init__.py,crawler_service.py,listing_service.py,statistics_service.py,quality_service.py}`
+- `backend/app/schemas/{__init__.py,common.py,crawler.py,listing.py,statistics.py,quality.py,neighborhood.py}`
+- `backend/app/api/{__init__.py,deps.py,v1/__init__.py,v1/crawler.py,v1/listings.py,v1/statistics.py,v1/quality.py,v1/neighborhoods.py,v1/router.py}`
+- `backend/app/main.py`
+- `tests/conftest.py`
+- `tests/unit/{test_price_parsing.py,test_area_and_location.py,test_quality_and_outliers.py,test_deduplication.py}`
+- `tests/integration/{test_database_and_snapshots.py,test_crawler_lifecycle.py,test_api_endpoints.py}`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed full unit + integration test suite via `.venv\Scripts\pytest.exe tests/ -v`.
+
+### 4. Actual Results
+- All `32` automated unit and integration tests passed (`32 passed in 3.91s`) with zero warnings.
+- Verified: Rial-to-Toman ÷10 conversion, non-conversion of ambiguous-currency prices (`price_amount=None`), PII phone redaction, historical snapshot price & bedroom diff tracking across v1/v2 runs, near-duplicate flagging, pause/resume/stop background job lifecycle, and REST API compliance rejections (`HTTP 422`).
+
+### 5. Known Limitations
+- Dataset export endpoints (`GET /api/v1/export` and `/api/v1/export/preview`) and Flet desktop screens are implemented in Phases 5 and 6.
+- Batch IQR outlier detection activates automatically once `>= 8` non-duplicate priced records are present.
+
+### 6. Remaining Tasks
+- Phase 5: Flet desktop application (6 screens).
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 3: Crawler Engine
 
 ### 1. What Was Implemented
@@ -86,6 +128,48 @@
 - Phase 5: Flet desktop application (6 screens).
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 4: Data Pipeline, Historical Snapshots, and REST API
+
+### 1. What Was Implemented
+- Implemented the 10-stage normalization and validation pipeline (`backend/app/crawler/pipelines/`): Persian/Arabic character normalization, Persian/Arabic numeral conversion, room-word parsing, PII phone-number redaction (`sanitizer.py`), strict Toman/Rial currency conversion without silent unit guessing (`price.py`), area/year/floor parsing (`area.py`), Tehran neighborhood & 22-district resolution (`location.py`), SHA-256 content-fingerprint deduplication (`dedup.py`), domain-bound + batch IQR outlier evaluation (`quality.py`), and `ListingProcessor` (`processor.py`).
+- Implemented repository layer (`listing_repo.py`, `snapshot_repo.py`, `job_repo.py`, `neighborhood_repo.py`, `quality_repo.py`) with transaction-safe upserts and append-only `listing_snapshots` tracking `price_changed`, `price_delta`, `attributes_changed`, and `changed_fields`.
+- Implemented non-blocking background job manager (`CrawlerWorkerManager`), `CrawlerService`, `ListingService`, `StatisticsService`, and `QualityService`.
+- Built and mounted FastAPI v1 REST routes (`/api/v1/crawler/{start,pause,resume,stop,status,jobs,jobs/{job_id}}`, `/api/v1/listings`, `/api/v1/listings/{listing_id}`, `/api/v1/statistics`, `/api/v1/data-quality`, `/api/v1/neighborhoods`) with Pydantic validation and optional `X-API-Key` protection.
+- Added unit tests for price parsing, area/floor/location/PII sanitization, deduplication, and quality/outliers, plus async integration tests for snapshot history, crawler lifecycle (pause/resume/stop), and FastAPI endpoints.
+
+### 2. Files Created or Modified
+- `backend/app/crawler/pipelines/{__init__.py,persian.py,sanitizer.py,price.py,area.py,location.py,dedup.py,quality.py,processor.py}`
+- `backend/app/crawler/engine.py` (added `should_fetch_ref` district/neighborhood pre-filter hook)
+- `backend/app/crawler/scheduler/{__init__.py,worker.py}`
+- `backend/app/repositories/{__init__.py,listing_repo.py,snapshot_repo.py,job_repo.py,neighborhood_repo.py,quality_repo.py}`
+- `backend/app/services/{__init__.py,crawler_service.py,listing_service.py,statistics_service.py,quality_service.py}`
+- `backend/app/schemas/{__init__.py,common.py,crawler.py,listing.py,statistics.py,quality.py,neighborhood.py}`
+- `backend/app/api/{__init__.py,deps.py,v1/__init__.py,v1/crawler.py,v1/listings.py,v1/statistics.py,v1/quality.py,v1/neighborhoods.py,v1/router.py}`
+- `backend/app/main.py`
+- `tests/conftest.py`
+- `tests/unit/{test_price_parsing.py,test_area_and_location.py,test_quality_and_outliers.py,test_deduplication.py}`
+- `tests/integration/{test_database_and_snapshots.py,test_crawler_lifecycle.py,test_api_endpoints.py}`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed full unit + integration test suite via `.venv\Scripts\pytest.exe tests/ -v`.
+
+### 4. Actual Results
+- All `32` automated unit and integration tests passed (`32 passed in 3.91s`) with zero warnings.
+- Verified: Rial-to-Toman ÷10 conversion, non-conversion of ambiguous-currency prices (`price_amount=None`), PII phone redaction, historical snapshot price & bedroom diff tracking across v1/v2 runs, near-duplicate flagging, pause/resume/stop background job lifecycle, and REST API compliance rejections (`HTTP 422`).
+
+### 5. Known Limitations
+- Dataset export endpoints (`GET /api/v1/export` and `/api/v1/export/preview`) and Flet desktop screens are implemented in Phases 5 and 6.
+- Batch IQR outlier detection activates automatically once `>= 8` non-duplicate priced records are present.
+
+### 6. Remaining Tasks
+- Phase 5: Flet desktop application (6 screens).
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 
 ---
@@ -135,6 +219,48 @@
 
 ---
 
+## Phase 4: Data Pipeline, Historical Snapshots, and REST API
+
+### 1. What Was Implemented
+- Implemented the 10-stage normalization and validation pipeline (`backend/app/crawler/pipelines/`): Persian/Arabic character normalization, Persian/Arabic numeral conversion, room-word parsing, PII phone-number redaction (`sanitizer.py`), strict Toman/Rial currency conversion without silent unit guessing (`price.py`), area/year/floor parsing (`area.py`), Tehran neighborhood & 22-district resolution (`location.py`), SHA-256 content-fingerprint deduplication (`dedup.py`), domain-bound + batch IQR outlier evaluation (`quality.py`), and `ListingProcessor` (`processor.py`).
+- Implemented repository layer (`listing_repo.py`, `snapshot_repo.py`, `job_repo.py`, `neighborhood_repo.py`, `quality_repo.py`) with transaction-safe upserts and append-only `listing_snapshots` tracking `price_changed`, `price_delta`, `attributes_changed`, and `changed_fields`.
+- Implemented non-blocking background job manager (`CrawlerWorkerManager`), `CrawlerService`, `ListingService`, `StatisticsService`, and `QualityService`.
+- Built and mounted FastAPI v1 REST routes (`/api/v1/crawler/{start,pause,resume,stop,status,jobs,jobs/{job_id}}`, `/api/v1/listings`, `/api/v1/listings/{listing_id}`, `/api/v1/statistics`, `/api/v1/data-quality`, `/api/v1/neighborhoods`) with Pydantic validation and optional `X-API-Key` protection.
+- Added unit tests for price parsing, area/floor/location/PII sanitization, deduplication, and quality/outliers, plus async integration tests for snapshot history, crawler lifecycle (pause/resume/stop), and FastAPI endpoints.
+
+### 2. Files Created or Modified
+- `backend/app/crawler/pipelines/{__init__.py,persian.py,sanitizer.py,price.py,area.py,location.py,dedup.py,quality.py,processor.py}`
+- `backend/app/crawler/engine.py` (added `should_fetch_ref` district/neighborhood pre-filter hook)
+- `backend/app/crawler/scheduler/{__init__.py,worker.py}`
+- `backend/app/repositories/{__init__.py,listing_repo.py,snapshot_repo.py,job_repo.py,neighborhood_repo.py,quality_repo.py}`
+- `backend/app/services/{__init__.py,crawler_service.py,listing_service.py,statistics_service.py,quality_service.py}`
+- `backend/app/schemas/{__init__.py,common.py,crawler.py,listing.py,statistics.py,quality.py,neighborhood.py}`
+- `backend/app/api/{__init__.py,deps.py,v1/__init__.py,v1/crawler.py,v1/listings.py,v1/statistics.py,v1/quality.py,v1/neighborhoods.py,v1/router.py}`
+- `backend/app/main.py`
+- `tests/conftest.py`
+- `tests/unit/{test_price_parsing.py,test_area_and_location.py,test_quality_and_outliers.py,test_deduplication.py}`
+- `tests/integration/{test_database_and_snapshots.py,test_crawler_lifecycle.py,test_api_endpoints.py}`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed full unit + integration test suite via `.venv\Scripts\pytest.exe tests/ -v`.
+
+### 4. Actual Results
+- All `32` automated unit and integration tests passed (`32 passed in 3.91s`) with zero warnings.
+- Verified: Rial-to-Toman ÷10 conversion, non-conversion of ambiguous-currency prices (`price_amount=None`), PII phone redaction, historical snapshot price & bedroom diff tracking across v1/v2 runs, near-duplicate flagging, pause/resume/stop background job lifecycle, and REST API compliance rejections (`HTTP 422`).
+
+### 5. Known Limitations
+- Dataset export endpoints (`GET /api/v1/export` and `/api/v1/export/preview`) and Flet desktop screens are implemented in Phases 5 and 6.
+- Batch IQR outlier detection activates automatically once `>= 8` non-duplicate priced records are present.
+
+### 6. Remaining Tasks
+- Phase 5: Flet desktop application (6 screens).
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+
+---
+
 ## Phase 3: Crawler Engine
 
 ### 1. What Was Implemented
@@ -174,5 +300,47 @@
 - Phase 5: Flet desktop application (6 screens).
 - Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
 - Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
+---
+
+## Phase 4: Data Pipeline, Historical Snapshots, and REST API
+
+### 1. What Was Implemented
+- Implemented the 10-stage normalization and validation pipeline (`backend/app/crawler/pipelines/`): Persian/Arabic character normalization, Persian/Arabic numeral conversion, room-word parsing, PII phone-number redaction (`sanitizer.py`), strict Toman/Rial currency conversion without silent unit guessing (`price.py`), area/year/floor parsing (`area.py`), Tehran neighborhood & 22-district resolution (`location.py`), SHA-256 content-fingerprint deduplication (`dedup.py`), domain-bound + batch IQR outlier evaluation (`quality.py`), and `ListingProcessor` (`processor.py`).
+- Implemented repository layer (`listing_repo.py`, `snapshot_repo.py`, `job_repo.py`, `neighborhood_repo.py`, `quality_repo.py`) with transaction-safe upserts and append-only `listing_snapshots` tracking `price_changed`, `price_delta`, `attributes_changed`, and `changed_fields`.
+- Implemented non-blocking background job manager (`CrawlerWorkerManager`), `CrawlerService`, `ListingService`, `StatisticsService`, and `QualityService`.
+- Built and mounted FastAPI v1 REST routes (`/api/v1/crawler/{start,pause,resume,stop,status,jobs,jobs/{job_id}}`, `/api/v1/listings`, `/api/v1/listings/{listing_id}`, `/api/v1/statistics`, `/api/v1/data-quality`, `/api/v1/neighborhoods`) with Pydantic validation and optional `X-API-Key` protection.
+- Added unit tests for price parsing, area/floor/location/PII sanitization, deduplication, and quality/outliers, plus async integration tests for snapshot history, crawler lifecycle (pause/resume/stop), and FastAPI endpoints.
+
+### 2. Files Created or Modified
+- `backend/app/crawler/pipelines/{__init__.py,persian.py,sanitizer.py,price.py,area.py,location.py,dedup.py,quality.py,processor.py}`
+- `backend/app/crawler/engine.py` (added `should_fetch_ref` district/neighborhood pre-filter hook)
+- `backend/app/crawler/scheduler/{__init__.py,worker.py}`
+- `backend/app/repositories/{__init__.py,listing_repo.py,snapshot_repo.py,job_repo.py,neighborhood_repo.py,quality_repo.py}`
+- `backend/app/services/{__init__.py,crawler_service.py,listing_service.py,statistics_service.py,quality_service.py}`
+- `backend/app/schemas/{__init__.py,common.py,crawler.py,listing.py,statistics.py,quality.py,neighborhood.py}`
+- `backend/app/api/{__init__.py,deps.py,v1/__init__.py,v1/crawler.py,v1/listings.py,v1/statistics.py,v1/quality.py,v1/neighborhoods.py,v1/router.py}`
+- `backend/app/main.py`
+- `tests/conftest.py`
+- `tests/unit/{test_price_parsing.py,test_area_and_location.py,test_quality_and_outliers.py,test_deduplication.py}`
+- `tests/integration/{test_database_and_snapshots.py,test_crawler_lifecycle.py,test_api_endpoints.py}`
+- `docs/PHASE_REPORTS.md`
+
+### 3. Tests Performed
+- Executed full unit + integration test suite via `.venv\Scripts\pytest.exe tests/ -v`.
+
+### 4. Actual Results
+- All `32` automated unit and integration tests passed (`32 passed in 3.91s`) with zero warnings.
+- Verified: Rial-to-Toman ÷10 conversion, non-conversion of ambiguous-currency prices (`price_amount=None`), PII phone redaction, historical snapshot price & bedroom diff tracking across v1/v2 runs, near-duplicate flagging, pause/resume/stop background job lifecycle, and REST API compliance rejections (`HTTP 422`).
+
+### 5. Known Limitations
+- Dataset export endpoints (`GET /api/v1/export` and `/api/v1/export/preview`) and Flet desktop screens are implemented in Phases 5 and 6.
+- Batch IQR outlier detection activates automatically once `>= 8` non-duplicate priced records are present.
+
+### 6. Remaining Tasks
+- Phase 5: Flet desktop application (6 screens).
+- Phase 6: CSV/JSON/Parquet exports and ML-ready dataset preparation.
+- Phase 7: Final E2E verification, Docker Compose stack, and complete documentation.
+
 
 

@@ -10,21 +10,28 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.api.v1.router import api_v1_router
 from backend.app.core.config import get_settings
 from backend.app.core.exceptions import register_exception_handlers
 from backend.app.core.logging import configure_logging, get_logger
-from backend.app.database.session import dispose_engine, get_db, init_engine
+from backend.app.crawler.scheduler.worker import CrawlerWorkerManager
+from backend.app.database.session import dispose_engine, get_db, get_session_factory, init_engine
 
 logger = get_logger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
-    """Initialize logging and database pool on startup; clean up on shutdown."""
+async def lifespan(app: FastAPI):
+    """Initialize logging, DB pool, and worker manager; clean up gracefully on shutdown."""
     configure_logging()
     init_engine()
+    if getattr(app.state, "worker_manager", None) is None:
+        app.state.worker_manager = CrawlerWorkerManager(get_session_factory())
     logger.info("fastapi_startup_complete")
     yield
+    worker: CrawlerWorkerManager | None = getattr(app.state, "worker_manager", None)
+    if worker is not None:
+        await worker.shutdown()
     await dispose_engine()
     logger.info("fastapi_shutdown_complete")
 
@@ -52,6 +59,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     register_exception_handlers(app)
+    app.include_router(api_v1_router)
 
     @app.get("/health", tags=["System"])
     async def health_check(db: AsyncSession = Depends(get_db)) -> dict:
