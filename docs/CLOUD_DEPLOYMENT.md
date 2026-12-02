@@ -152,3 +152,27 @@ Create a compressed PostgreSQL backup on the VPS:
 ```bash
 docker exec homescope_divar_pg16 pg_dump -U homescope -d homescope_divar | gzip > backup_$(date +%Y%m%d).sql.gz
 ```
+
+---
+
+## 7. Automated Deployment with GitHub Actions (CI/CD)
+
+The repository includes [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml), which automatically runs the backend test suite, validates `docker-compose.yml`, and deploys to your VPS over SSH on pushes to `main` (or on demand via **Actions → Deploy to Server → Run workflow**).
+
+### Required GitHub Repository Secrets
+
+Configure these under **GitHub Repo → Settings → Secrets and variables → Actions**:
+
+| Secret | Required | Description |
+|---|---|---|
+| `SSH_HOST` | Yes | VPS IP address or hostname |
+| `SSH_USER` | Yes | Linux user on the VPS (must have permission to run `docker compose`) |
+| `SSH_KEY` | Yes | Private SSH key authorized in `~/.ssh/authorized_keys` on the VPS |
+| `DEPLOY_PATH` | Yes | Absolute path to the cloned repository on the VPS (containing `.env` and `docker-compose.yml`) |
+| `SSH_PORT` | No | SSH port (defaults to `22`) |
+| `SSH_KNOWN_HOSTS` | No | Optional `ssh-keyscan` output for strict host key pinning |
+
+### What the Workflow Does
+
+1. **Test & Validate (`test` job):** Installs backend dependencies on Python 3.12, runs `pytest` on backend unit & integration tests, and validates `docker compose config`.
+2. **Deploy (`deploy` job):** Connects to the VPS via SSH, syncs `main`, runs `docker compose up -d --build --remove-orphans`, verifies the `backend` container healthcheck (`/health`), and prunes dangling images. Existing `.env`, `exports/`, and PostgreSQL `pgdata` volume remain untouched.

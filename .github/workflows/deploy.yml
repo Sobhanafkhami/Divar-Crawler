@@ -1,0 +1,165 @@
+name: Deploy to Server
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "frontend/**"
+      - "docs/**"
+      - "README.md"
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: "Skip backend test suite before deploying"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Backend Tests & Compose Check
+    runs-on: ubuntu-latest
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_tests) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "docker/requirements-backend.txt"
+
+      - name: Install backend and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r docker/requirements-backend.txt aiosqlite pytest pytest-asyncio
+
+      - name: Run backend test suite
+        run: pytest tests/ --ignore=tests/unit/test_frontend_components.py -v
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+
+  deploy:
+    name: Deploy via SSH (Docker Compose)
+    runs-on: ubuntu-latest
+    needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+
+    steps:
+      - name: Validate deployment secrets
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          missing=""
+          for var in SSH_HOST SSH_USER SSH_KEY DEPLOY_PATH; do
+            if [ -z "${!var}" ]; then
+              missing="$missing $var"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Secrets:$missing"
+            echo "Configure them under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Deploy to VPS over SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          SSH_PORT="${SSH_PORT:-22}"
+          KEY_FILE="$(mktemp)"
+          KNOWN_HOSTS_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE" "$KNOWN_HOSTS_FILE"' EXIT
+
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > "$KNOWN_HOSTS_FILE"
+          else
+            ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" > "$KNOWN_HOSTS_FILE"
+          fi
+
+          ssh -i "$KEY_FILE" \
+            -p "$SSH_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$KNOWN_HOSTS_FILE" \
+            -o ConnectTimeout=15 \
+            "${SSH_USER}@${SSH_HOST}" \
+            bash -s -- "$DEPLOY_PATH" "$DEPLOY_BRANCH" << 'EOF'
+          set -euo pipefail
+
+          DEPLOY_PATH="$1"
+          DEPLOY_BRANCH="$2"
+
+          echo "==> Switching to deploy directory: $DEPLOY_PATH"
+          cd "$DEPLOY_PATH"
+
+          if [ ! -f ".env" ]; then
+            echo "ERROR: .env file not found in $DEPLOY_PATH. Create it from .env.example before deploying." >&2
+            exit 1
+          fi
+
+          echo "==> Fetching latest code from origin/$DEPLOY_BRANCH"
+          git fetch origin "$DEPLOY_BRANCH"
+          git checkout "$DEPLOY_BRANCH"
+          git reset --hard "origin/$DEPLOY_BRANCH"
+
+          echo "==> Building and starting Docker Compose services"
+          docker compose up -d --build --remove-orphans
+
+          echo "==> Waiting for backend container to become healthy"
+          CONTAINER_ID="$(docker compose ps -q backend)"
+          if [ -z "$CONTAINER_ID" ]; then
+            echo "ERROR: backend container not found after docker compose up." >&2
+            docker compose ps
+            exit 1
+          fi
+
+          for i in $(seq 1 40); do
+            STATUS="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$CONTAINER_ID")"
+            echo "Attempt $i/40: backend status = $STATUS"
+            if [ "$STATUS" = "healthy" ]; then
+              echo "==> Health endpoint response:"
+              docker compose exec -T backend python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read().decode())"
+              echo "==> Pruning dangling Docker images"
+              docker image prune -f >/dev/null 2>&1 || true
+              echo "==> Deployment completed successfully."
+              exit 0
+            fi
+            if [ "$STATUS" = "unhealthy" ] || [ "$STATUS" = "exited" ] || [ "$STATUS" = "dead" ]; then
+              echo "ERROR: backend container entered state '$STATUS'." >&2
+              docker compose logs --tail=100 backend
+              exit 1
+            fi
+            sleep 3
+          done
+
+          echo "ERROR: Timed out waiting for backend container to become healthy." >&2
+          docker compose logs --tail=100 backend
+          exit 1
+          EOF
