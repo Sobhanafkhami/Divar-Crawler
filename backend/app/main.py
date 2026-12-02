@@ -14,6 +14,7 @@ from backend.app.api.v1.router import api_v1_router
 from backend.app.core.config import get_settings
 from backend.app.core.exceptions import register_exception_handlers
 from backend.app.core.logging import configure_logging, get_logger
+from backend.app.crawler.scheduler.auto_scheduler import CrawlerAutoScheduler
 from backend.app.crawler.scheduler.worker import CrawlerWorkerManager
 from backend.app.database.session import dispose_engine, get_db, get_session_factory, init_engine
 
@@ -22,13 +23,24 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize logging, DB pool, and worker manager; clean up gracefully on shutdown."""
+    """Initialize logging, DB pool, worker manager, and 24/7 auto-scheduler."""
     configure_logging()
     init_engine()
+    settings = get_settings()
     if getattr(app.state, "worker_manager", None) is None:
         app.state.worker_manager = CrawlerWorkerManager(get_session_factory())
+    if getattr(app.state, "auto_scheduler", None) is None:
+        app.state.auto_scheduler = CrawlerAutoScheduler(
+            get_session_factory(),
+            app.state.worker_manager,
+            tick_interval_sec=settings.SCHEDULER_TICK_INTERVAL_SEC,
+        )
+    app.state.auto_scheduler.start()
     logger.info("fastapi_startup_complete")
     yield
+    scheduler: CrawlerAutoScheduler | None = getattr(app.state, "auto_scheduler", None)
+    if scheduler is not None:
+        await scheduler.stop()
     worker: CrawlerWorkerManager | None = getattr(app.state, "worker_manager", None)
     if worker is not None:
         await worker.shutdown()

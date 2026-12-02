@@ -14,6 +14,8 @@ from backend.app.schemas.crawler import (
     CrawlerActionResponse,
     CrawlerJobDetailResponse,
     CrawlerJobListResponse,
+    CrawlerScheduleResponse,
+    CrawlerScheduleUpdateRequest,
     CrawlerStartRequest,
     CrawlerStartResponse,
     CrawlerStatusResponse,
@@ -107,3 +109,22 @@ async def get_job_detail(
 ) -> CrawlerJobDetailResponse:
     res = await CrawlerService(worker).get_job_detail(db, job_id)
     return CrawlerJobDetailResponse(**res)
+
+
+@router.get("/schedule", response_model=CrawlerScheduleResponse)
+async def get_crawler_schedule(
+    db: AsyncSession = Depends(get_db),
+    worker: CrawlerWorkerManager = Depends(get_worker_manager),
+) -> CrawlerScheduleResponse:
+    res = await CrawlerService(worker).get_schedule(db)
+    return CrawlerScheduleResponse(**res)
+
+
+@router.put("/schedule", response_model=CrawlerScheduleResponse)
+async def update_crawler_schedule(
+    payload: CrawlerScheduleUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    worker: CrawlerWorkerManager = Depends(get_worker_manager),
+) -> CrawlerScheduleResponse:
+    res = await CrawlerService(worker).update_schedule(db, payload)
+    return CrawlerScheduleResponse(**res)

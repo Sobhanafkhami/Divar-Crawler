@@ -1,7 +1,8 @@
-"""Screen 2: Crawler Configuration with strict compliance limits."""
+"""Screen 2: Crawler Configuration & 24/7 Cloud Auto-Scheduler."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import flet as ft
@@ -23,30 +24,38 @@ from frontend.app.components.ui_kit import (
 from frontend.app.services.api_client import ApiClient, ApiClientError
 from frontend.app.state.app_state import AppState
 from frontend.app.theme.tokens import (
+    ACCENT_CYAN,
     ACCENT_PRIMARY,
     BG_ELEVATED,
     BG_INPUT,
     BORDER_SUBTLE,
+    COLOR_ERROR,
     COLOR_INFO,
     COLOR_SUCCESS,
     COLOR_WARNING,
     FONT_MONO,
     RADIUS_MD,
+    RADIUS_PILL,
     TEXT_MUTED,
     TEXT_PRIMARY,
     TEXT_SECONDARY,
     card_container,
+    format_timestamp,
     show_toast,
 )
 
+_TIME_HH_MM_RE = re.compile(r"^(\d{1,2}):(\d{2})$")
+
 
 class CrawlerConfigPage:
-    """Screen 2: Configure Tehran districts, category, limits, delay >= 2.5s, and start jobs."""
+    """Screen 2: Configure Tehran districts, limits, delay >= 2.5s, and 24/7 Auto-Scheduler."""
 
     def __init__(self, api: ApiClient, state: AppState) -> None:
         self.api = api
         self.state = state
         self.page: ft.Page | None = None
+        self._schedule_loaded_once = False
+        self._last_schedule_payload: dict[str, Any] = {}
 
         self.district_checks: dict[int, ft.Checkbox] = {
             d: styled_checkbox(
@@ -145,7 +154,118 @@ class CrawlerConfigPage:
             icon=ft.Icons.PLAY_ARROW_ROUNDED,
             on_click=self._on_start_click,
         )
+
+        # 24/7 Cloud Auto-Scheduler Controls
+        self.schedule_enabled_switch = ft.Switch(
+            label="Enable 24/7 Auto-Schedule",
+            value=False,
+            active_color=TEXT_PRIMARY,
+            active_track_color=ACCENT_PRIMARY,
+            inactive_thumb_color=TEXT_SECONDARY,
+            inactive_track_color=BORDER_SUBTLE,
+            label_text_style=ft.TextStyle(
+                size=12,
+                weight=ft.FontWeight.W_600,
+                color=TEXT_PRIMARY,
+            ),
+            on_change=self._on_schedule_toggle,
+        )
+        self.schedule_status_badge = ft.Container()
+        self.schedule_type_dd = styled_dropdown(
+            label="Schedule Mode",
+            value="interval",
+            options=[
+                ft.dropdown.Option(key="interval", text="Interval (Every N minutes)"),
+                ft.dropdown.Option(key="daily_hours", text="Specific Daily Hours (Asia/Tehran)"),
+            ],
+            col={"xs": 12, "md": 5},
+            on_select=self._on_schedule_type_change,
+        )
+        self.interval_minutes_field = styled_text_field(
+            label="Interval (minutes, >= 10)",
+            value="120",
+            helper="Minimum 10 minutes between automated runs",
+            keyboard_type=ft.KeyboardType.NUMBER,
+            on_change=self._on_schedule_field_change,
+        )
+        self.daily_hours_field = styled_text_field(
+            label="Daily Hours (HH:MM in Asia/Tehran)",
+            value="08:00, 14:00, 20:00, 02:00",
+            helper="Comma-separated 24-hour times in Tehran local time (e.g. 08:00, 14:00, 20:00)",
+            on_change=self._on_schedule_field_change,
+        )
+        self.interval_presets_row = ft.Row(
+            wrap=True,
+            spacing=8,
+            run_spacing=6,
+            controls=[
+                self._preset_chip(f"{m}m", lambda _e, mins=m: self._apply_interval_preset(mins))
+                for m in (60, 120, 240, 360, 720)
+            ],
+        )
+        self.daily_presets_row = ft.Row(
+            wrap=True,
+            spacing=8,
+            run_spacing=6,
+            controls=[
+                self._preset_chip(
+                    "4x Daily (08/14/20/02)",
+                    lambda _e: self._apply_daily_preset("08:00, 14:00, 20:00, 02:00"),
+                ),
+                self._preset_chip(
+                    "2x Daily (09/21)",
+                    lambda _e: self._apply_daily_preset("09:00, 21:00"),
+                ),
+                self._preset_chip(
+                    "Peak (10/16/22)",
+                    lambda _e: self._apply_daily_preset("10:00, 16:00, 22:00"),
+                ),
+            ],
+        )
+        self.interval_panel = ft.Container(
+            col={"xs": 12, "md": 7},
+            content=ft.Column(spacing=8, controls=[self.interval_minutes_field, self.interval_presets_row]),
+        )
+        self.daily_hours_panel = ft.Container(
+            visible=False,
+            col={"xs": 12, "md": 7},
+            content=ft.Column(spacing=8, controls=[self.daily_hours_field, self.daily_presets_row]),
+        )
+        self.pause_on_restricted_cb = styled_checkbox(
+            label="Auto-pause schedule if upstream site restricts access (403/429/CAPTCHA)",
+            value=True,
+        )
+        self.schedule_next_run_text = ft.Text(
+            "Auto-scheduler disabled · Save to persist 24/7 schedule on backend.",
+            size=12,
+            color=TEXT_SECONDARY,
+            expand=True,
+        )
+        self.schedule_error_note = ft.Text("", size=11, color=COLOR_ERROR, visible=False)
+        self.load_saved_config_btn = ghost_button(
+            "Load Saved Config",
+            icon=ft.Icons.DOWNLOAD_FOR_OFFLINE_OUTLINED,
+            on_click=self._on_load_saved_config,
+        )
+        self.save_schedule_btn = primary_button(
+            "Save Auto-Schedule",
+            icon=ft.Icons.SCHEDULE_ROUNDED,
+            on_click=self._on_save_schedule,
+        )
+
         self.root = self._build()
+
+    @staticmethod
+    def _preset_chip(label: str, on_click) -> ft.Container:
+        return ft.Container(
+            bgcolor=BG_INPUT,
+            border=ft.Border.all(1, BORDER_SUBTLE),
+            border_radius=ft.BorderRadius.all(RADIUS_PILL),
+            padding=ft.Padding.symmetric(horizontal=10, vertical=5),
+            ink=True,
+            on_click=on_click,
+            content=ft.Text(label, size=11, font_family=FONT_MONO, color=TEXT_SECONDARY),
+        )
 
     def _politeness_badge(self, delay: float) -> ft.Container:
         if delay < 5.0:
@@ -187,6 +307,48 @@ class CrawlerConfigPage:
         self.summary_text.value = (
             f"{adapter} · {mode} · {scope} · up to {limit_str} listings / {pages_str} pages @ {delay:.1f}s delay"
         )
+
+    def _refresh_schedule_badge(self) -> None:
+        enabled = bool(self.schedule_enabled_switch.value)
+        self.schedule_status_badge.content = build_tag_chip(
+            "ACTIVE · 24/7" if enabled else "DISABLED",
+            color=COLOR_SUCCESS if enabled else TEXT_MUTED,
+        )
+
+    def _sync_schedule_mode_panels(self) -> None:
+        is_interval = (self.schedule_type_dd.value or "interval") == "interval"
+        self.interval_panel.visible = is_interval
+        self.daily_hours_panel.visible = not is_interval
+
+    def _apply_interval_preset(self, minutes: int) -> None:
+        self.interval_minutes_field.value = str(minutes)
+        self.interval_minutes_field.error = None
+        if self.page is not None:
+            self.page.update()
+
+    def _apply_daily_preset(self, hours_csv: str) -> None:
+        self.daily_hours_field.value = hours_csv
+        self.daily_hours_field.error = None
+        if self.page is not None:
+            self.page.update()
+
+    def _on_schedule_toggle(self, _e: ft.ControlEvent) -> None:
+        self._refresh_schedule_badge()
+        if self.page is not None:
+            self.page.update()
+
+    def _on_schedule_type_change(self, _e: ft.ControlEvent) -> None:
+        self.interval_minutes_field.error = None
+        self.daily_hours_field.error = None
+        self._sync_schedule_mode_panels()
+        if self.page is not None:
+            self.page.update()
+
+    def _on_schedule_field_change(self, _e: ft.ControlEvent) -> None:
+        self.interval_minutes_field.error = None
+        self.daily_hours_field.error = None
+        if self.page is not None:
+            self.page.update()
 
     def _on_delay_change(self, _e: ft.ControlEvent) -> None:
         self._refresh_delay_display()
@@ -236,7 +398,7 @@ class CrawlerConfigPage:
     def _build(self) -> ft.Control:
         header = build_page_header(
             title="Crawler Configuration",
-            subtitle="Configure polite Tehran Divar collection parameters and compliance guardrails",
+            subtitle="Configure polite Tehran Divar collection parameters, compliance limits, and 24/7 scheduling",
         )
 
         policy_banner = build_callout_banner(
@@ -265,6 +427,7 @@ class CrawlerConfigPage:
                             ft.Text("Request Delay Interval", size=12, color=TEXT_SECONDARY, weight=ft.FontWeight.W_500),
                             ft.Row(
                                 spacing=8,
+                                tight=True,
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                                 controls=[self.delay_value_text, self.delay_badge_holder],
                             ),
@@ -321,6 +484,7 @@ class CrawlerConfigPage:
 
         district_header_right = ft.Row(
             spacing=8,
+            tight=True,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
                 self.district_count_holder,
@@ -358,12 +522,71 @@ class CrawlerConfigPage:
                     ),
                     ft.Row(
                         spacing=10,
+                        tight=True,
                         controls=[self.reset_btn, self.start_btn],
                     ),
                 ],
             ),
             padding=16,
             bgcolor=BG_ELEVATED,
+        )
+
+        self._refresh_schedule_badge()
+        self._sync_schedule_mode_panels()
+
+        scheduler_card = build_section_card(
+            title="24/7 Cloud Auto-Scheduler",
+            subtitle="Persist recurring incremental collection in PostgreSQL across server restarts (Asia/Tehran)",
+            header_right=ft.Row(
+                spacing=12,
+                tight=True,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[self.schedule_status_badge, self.schedule_enabled_switch],
+            ),
+            content=ft.Column(
+                spacing=14,
+                controls=[
+                    ft.ResponsiveRow(
+                        spacing=14,
+                        run_spacing=14,
+                        vertical_alignment=ft.CrossAxisAlignment.START,
+                        controls=[
+                            self.schedule_type_dd,
+                            self.interval_panel,
+                            self.daily_hours_panel,
+                        ],
+                    ),
+                    self.pause_on_restricted_cb,
+                    self.schedule_error_note,
+                    ft.Container(
+                        bgcolor=BG_ELEVATED,
+                        border=ft.Border.all(1, BORDER_SUBTLE),
+                        border_radius=ft.BorderRadius.all(RADIUS_MD),
+                        padding=ft.Padding.symmetric(horizontal=14, vertical=10),
+                        content=ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            spacing=12,
+                            controls=[
+                                ft.Row(
+                                    spacing=8,
+                                    expand=True,
+                                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                                    controls=[
+                                        ft.Icon(ft.Icons.SCHEDULE_ROUNDED, size=16, color=ACCENT_CYAN),
+                                        self.schedule_next_run_text,
+                                    ],
+                                ),
+                                ft.Row(
+                                    spacing=8,
+                                    tight=True,
+                                    controls=[self.load_saved_config_btn, self.save_schedule_btn],
+                                ),
+                            ],
+                        ),
+                    ),
+                ],
+            ),
         )
 
         self._refresh_delay_display()
@@ -380,6 +603,7 @@ class CrawlerConfigPage:
                 form_card,
                 district_card,
                 action_bar,
+                scheduler_card,
             ],
         )
 
@@ -412,6 +636,43 @@ class CrawlerConfigPage:
             self.page.update()
         return valid
 
+    def _parse_daily_hours_list(self) -> list[str]:
+        raw = (self.daily_hours_field.value or "").strip()
+        return [part.strip() for part in raw.split(",") if part.strip()]
+
+    def _validate_schedule_form(self) -> bool:
+        valid = self._validate_form()
+        self.interval_minutes_field.error = None
+        self.daily_hours_field.error = None
+
+        sched_type = self.schedule_type_dd.value or "interval"
+        if sched_type == "interval":
+            raw_min = (self.interval_minutes_field.value or "").strip()
+            try:
+                mins = int(raw_min)
+                if not (10 <= mins <= 10080):
+                    self.interval_minutes_field.error = "Must be between 10 and 10080 minutes"
+                    valid = False
+            except ValueError:
+                self.interval_minutes_field.error = "Enter an integer >= 10"
+                valid = False
+        else:
+            hours = self._parse_daily_hours_list()
+            if not hours:
+                self.daily_hours_field.error = "Enter at least one HH:MM time"
+                valid = False
+            else:
+                for token in hours:
+                    m = _TIME_HH_MM_RE.match(token)
+                    if not m or not (0 <= int(m.group(1)) <= 23 and 0 <= int(m.group(2)) <= 59):
+                        self.daily_hours_field.error = f"Invalid time '{token}'. Use HH:MM (00:00–23:59)"
+                        valid = False
+                        break
+
+        if not valid and self.page is not None:
+            self.page.update()
+        return valid
+
     def build_start_payload(self) -> dict[str, Any]:
         """Build validated REST request body from UI form controls."""
         districts = [d for d, cb in self.district_checks.items() if cb.value]
@@ -438,6 +699,124 @@ class CrawlerConfigPage:
             "request_delay_sec": delay,
             "mode": self.mode_dd.value or "incremental",
         }
+
+    def build_schedule_payload(self) -> dict[str, Any]:
+        """Build PUT /api/v1/crawler/schedule request payload combining schedule & current crawl config."""
+        try:
+            interval_mins = max(10, min(10080, int((self.interval_minutes_field.value or "120").strip())))
+        except ValueError:
+            interval_mins = 120
+
+        hours = self._parse_daily_hours_list()
+        if not hours:
+            hours = ["08:00", "14:00", "20:00", "02:00"]
+
+        return {
+            "enabled": bool(self.schedule_enabled_switch.value),
+            "schedule_type": self.schedule_type_dd.value or "interval",
+            "interval_minutes": interval_mins,
+            "daily_hours": hours,
+            "timezone": "Asia/Tehran",
+            "pause_on_restricted": bool(self.pause_on_restricted_cb.value),
+            "crawl_config": self.build_start_payload(),
+        }
+
+    def apply_crawl_config(self, cfg: dict[str, Any]) -> None:
+        """Load a persisted CrawlConfig dictionary into the form controls."""
+        if not cfg:
+            return
+        self.adapter_dd.value = str(cfg.get("adapter") or "divar_public_ssr")
+        self.category_dd.value = str(cfg.get("category") or "apartment_sell")
+        self.mode_dd.value = str(cfg.get("mode") or "incremental")
+        nbs = cfg.get("neighborhoods") or []
+        self.neighborhood_field.value = ", ".join(str(x) for x in nbs)
+        self.limit_field.value = str(cfg.get("limit") or 25)
+        self.limit_field.error = None
+        self.max_pages_field.value = str(cfg.get("max_pages") or 3)
+        self.max_pages_field.error = None
+        delay = max(2.5, min(30.0, float(cfg.get("request_delay_sec") or 6.0)))
+        self.delay_slider.value = delay
+
+        selected_districts = {int(d) for d in (cfg.get("districts") or [])}
+        for d, cb in self.district_checks.items():
+            cb.value = d in selected_districts
+
+        self._refresh_delay_display()
+        self._refresh_district_styles()
+        self._refresh_summary()
+
+    def apply_schedule(
+        self, payload: dict[str, Any], *, populate_crawl_form: bool = False
+    ) -> None:
+        """Render persisted schedule settings and timestamps into the Auto-Scheduler card."""
+        self._last_schedule_payload = dict(payload or {})
+        enabled = bool(payload.get("enabled", False))
+        sched_type = str(payload.get("schedule_type") or "interval")
+        interval_mins = int(payload.get("interval_minutes", 120) or 120)
+        hours = payload.get("daily_hours") or ["08:00", "14:00", "20:00", "02:00"]
+
+        self.schedule_enabled_switch.value = enabled
+        self.schedule_type_dd.value = sched_type
+        self.interval_minutes_field.value = str(interval_mins)
+        self.daily_hours_field.value = ", ".join(str(h) for h in hours)
+        self.pause_on_restricted_cb.value = bool(payload.get("pause_on_restricted", True))
+
+        self._refresh_schedule_badge()
+        self._sync_schedule_mode_panels()
+
+        next_tehran = format_timestamp(payload.get("next_run_tehran"), fallback="—")
+        last_tehran = format_timestamp(payload.get("last_run_tehran"), fallback="Never")
+        last_status = str(payload.get("last_status") or "—")
+
+        if enabled:
+            self.schedule_next_run_text.value = (
+                f"Next Run (Tehran): {next_tehran}  ·  Last Run: {last_tehran} ({last_status})"
+            )
+        else:
+            self.schedule_next_run_text.value = (
+                f"Schedule disabled  ·  Last Run: {last_tehran} ({last_status})"
+            )
+
+        last_err = payload.get("last_error")
+        if last_err:
+            self.schedule_error_note.value = f"Last notice: {last_err}"
+            self.schedule_error_note.visible = True
+        else:
+            self.schedule_error_note.visible = False
+
+        if populate_crawl_form and payload.get("crawl_config"):
+            self.apply_crawl_config(payload["crawl_config"])
+
+    def _on_load_saved_config(self, _e: ft.ControlEvent) -> None:
+        cfg = self._last_schedule_payload.get("crawl_config")
+        if cfg:
+            self.apply_crawl_config(cfg)
+            show_toast(self.page, "Loaded saved scheduled crawl configuration into form.")
+        else:
+            show_toast(self.page, "No saved schedule configuration available yet.", variant="info")
+        if self.page is not None:
+            self.page.update()
+
+    async def _on_save_schedule(self, _e: ft.ControlEvent) -> None:
+        if not self._validate_schedule_form():
+            show_toast(self.page, "Fix highlighted schedule or crawler fields before saving.", is_error=True)
+            return
+
+        payload = self.build_schedule_payload()
+        set_button_loading(self.save_schedule_btn, True, "Save Auto-Schedule", "Saving...")
+        if self.page is not None:
+            self.page.update()
+
+        try:
+            resp = await self.api.update_schedule(payload)
+            self.apply_schedule(resp, populate_crawl_form=False)
+            show_toast(self.page, resp.get("message") or "Auto-schedule saved.")
+        except ApiClientError as exc:
+            show_toast(self.page, str(exc), is_error=True)
+        finally:
+            set_button_loading(self.save_schedule_btn, False, "Save Auto-Schedule")
+            if self.page is not None:
+                self.page.update()
 
     async def _execute_start(self, payload: dict[str, Any]) -> None:
         set_button_loading(self.start_btn, True, "Start Collection Job", "Starting...")
@@ -481,4 +860,14 @@ class CrawlerConfigPage:
         await self._execute_start(payload)
 
     async def refresh(self) -> None:
-        return None
+        try:
+            sched = await self.api.get_schedule()
+            self.state.backend_online = True
+            self.apply_schedule(sched, populate_crawl_form=not self._schedule_loaded_once)
+            self._schedule_loaded_once = True
+            if self.state.on_status_change:
+                self.state.on_status_change()
+            if self.page is not None:
+                self.page.update()
+        except ApiClientError:
+            pass

@@ -1,8 +1,9 @@
-"""Screen 3: Live Monitoring of active and recent crawler jobs."""
+"""Screen 3: Live Monitoring of active jobs, 24/7 Auto-Scheduler status, and recent history."""
 
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 from typing import Any
 
 import flet as ft
@@ -18,6 +19,7 @@ from frontend.app.components.ui_kit import (
     build_section_card,
     build_tag_chip,
     danger_button,
+    ghost_button,
     open_confirm_dialog,
     primary_button,
     secondary_button,
@@ -29,7 +31,6 @@ from frontend.app.theme.tokens import (
     ACCENT_CYAN,
     ACCENT_PRIMARY,
     BG_ELEVATED,
-    BG_HOVER,
     BG_INPUT,
     BORDER_SUBTLE,
     COLOR_ERROR,
@@ -48,8 +49,34 @@ from frontend.app.theme.tokens import (
 )
 
 
+def _format_countdown(next_run_iso: str | None) -> str:
+    """Compute a concise live countdown label until an ISO-8601 UTC timestamp."""
+    if not next_run_iso:
+        return "—"
+    try:
+        target = datetime.fromisoformat(str(next_run_iso).replace("Z", "+00:00"))
+        if target.tzinfo is None:
+            target = target.replace(tzinfo=timezone.utc)
+        diff_sec = int((target.astimezone(timezone.utc) - datetime.now(timezone.utc)).total_seconds())
+    except ValueError:
+        return "—"
+
+    if diff_sec <= 0:
+        return "Due now (starting on next tick)"
+    days, rem = divmod(diff_sec, 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes, seconds = divmod(rem, 60)
+    if days > 0:
+        return f"in {days}d {hours}h {minutes}m"
+    if hours > 0:
+        return f"in {hours}h {minutes}m"
+    if minutes > 0:
+        return f"in {minutes}m {seconds}s"
+    return f"in {seconds}s"
+
+
 class LiveMonitoringPage:
-    """Screen 3: Real-time job status, progress, counters, structured logs, and recent jobs."""
+    """Screen 3: Always-on 24/7 scheduler overview, live worker progress, logs, and recent jobs."""
 
     def __init__(self, api: ApiClient, state: AppState) -> None:
         self.api = api
@@ -58,8 +85,12 @@ class LiveMonitoringPage:
         self._polling_active = False
         self._log_level_filter = "ALL"
         self._last_logs: list[dict[str, Any]] = []
+        self._last_schedule: dict[str, Any] = {}
+        self._last_tracked_job_sig: tuple[str | None, str] = (None, "idle")
+        self._poll_counter = 0
 
-        self.status_badge_row = ft.Row(spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        self.schedule_card_host = ft.Container()
+        self.status_badge_row = ft.Row(spacing=10, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
         self.job_subtitle = ft.Text("No active or prior job selected.", size=12, color=TEXT_SECONDARY)
         self.polling_badge = ft.Container()
         self.loading_indicator = build_loading_indicator("Polling...", visible=False)
@@ -76,7 +107,7 @@ class LiveMonitoringPage:
 
         self.counters_row = ft.ResponsiveRow(spacing=12, run_spacing=12)
         self.error_banner = ft.Container(visible=False)
-        self.log_filter_row = ft.Row(spacing=6, wrap=True)
+        self.log_filter_row = ft.Row(spacing=6, tight=True)
         self.log_list = ft.ListView(spacing=6, height=280, auto_scroll=False)
         self.log_empty_state = build_empty_state(
             title="No log entries",
@@ -118,7 +149,7 @@ class LiveMonitoringPage:
         self._update_polling_badge()
         header = build_page_header(
             title="Live Collection Monitor",
-            subtitle="Real-time crawler worker controls, throughput counters, and structured event stream",
+            subtitle="24/7 auto-scheduler status, real-time worker controls, throughput counters, and live logs",
             badge=self.polling_badge,
             actions=[self.loading_indicator, self.refresh_btn],
         )
@@ -130,14 +161,12 @@ class LiveMonitoringPage:
                     ft.Row(
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        wrap=True,
                         spacing=12,
-                        run_spacing=10,
                         controls=[
-                            ft.Column(spacing=4, controls=[self.status_badge_row, self.job_subtitle]),
+                            ft.Column(spacing=4, expand=True, controls=[self.status_badge_row, self.job_subtitle]),
                             ft.Row(
                                 spacing=8,
-                                wrap=True,
+                                tight=True,
                                 controls=[self.pause_btn, self.resume_btn, self.stop_btn],
                             ),
                         ],
@@ -179,6 +208,7 @@ class LiveMonitoringPage:
             content=self.jobs_host,
         )
 
+        self.apply_schedule({})
         self.apply_status({})
         self.apply_jobs([])
         return ft.Column(
@@ -187,12 +217,161 @@ class LiveMonitoringPage:
             spacing=16,
             controls=[
                 header,
+                self.schedule_card_host,
                 controls_card,
                 self.error_banner,
                 self.counters_row,
                 logs_card,
                 jobs_card,
             ],
+        )
+
+    def apply_schedule(self, payload: dict[str, Any]) -> None:
+        """Render the always-on 24/7 Auto-Scheduler banner card."""
+        self._last_schedule = dict(payload or {})
+        enabled = bool(payload.get("enabled", False))
+        sched_type = str(payload.get("schedule_type") or "interval")
+        interval_mins = int(payload.get("interval_minutes", 120) or 120)
+        hours = payload.get("daily_hours") or []
+
+        if sched_type == "daily_hours":
+            cadence_str = f"Daily (Tehran): {', '.join(str(h) for h in hours) or '—'}"
+        else:
+            cadence_str = f"Every {interval_mins} min"
+
+        next_tehran = format_timestamp(payload.get("next_run_tehran"), fallback="—")
+        countdown = _format_countdown(payload.get("next_run_at")) if enabled else "Disabled"
+        last_tehran = format_timestamp(payload.get("last_run_tehran"), fallback="Never")
+        last_status = str(payload.get("last_status") or "none")
+        last_error = payload.get("last_error")
+
+        cfg = payload.get("crawl_config") or {}
+        districts = cfg.get("districts") or []
+        scope = "All Tehran" if not districts else f"{len(districts)} district(s)"
+        scope_str = (
+            f"{cfg.get('mode', 'incremental')} · {scope} · "
+            f"{cfg.get('limit', 50)} limit · {cfg.get('request_delay_sec', 6.0)}s delay"
+        )
+
+        accent = COLOR_SUCCESS if enabled else BORDER_SUBTLE
+        status_chip = build_tag_chip(
+            "24/7 ACTIVE" if enabled else "DISABLED",
+            color=COLOR_SUCCESS if enabled else TEXT_MUTED,
+        )
+
+        def _open_config(_e: ft.ControlEvent) -> None:
+            if self.state.on_navigate:
+                self.state.on_navigate(1)
+
+        top_row = ft.Row(
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            spacing=12,
+            controls=[
+                ft.Row(
+                    spacing=10,
+                    tight=True,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Icon(
+                            ft.Icons.SCHEDULE_ROUNDED,
+                            size=18,
+                            color=COLOR_SUCCESS if enabled else TEXT_MUTED,
+                        ),
+                        ft.Text(
+                            "24/7 Auto-Scheduler",
+                            size=14,
+                            weight=ft.FontWeight.W_600,
+                            color=TEXT_PRIMARY,
+                        ),
+                        status_chip,
+                        build_tag_chip(cadence_str, color=ACCENT_CYAN if enabled else TEXT_SECONDARY),
+                    ],
+                ),
+                ghost_button("Configure", icon=ft.Icons.TUNE_ROUNDED, on_click=_open_config),
+            ],
+        )
+
+        metrics_row = ft.ResponsiveRow(
+            spacing=12,
+            run_spacing=8,
+            controls=[
+                ft.Container(
+                    col={"xs": 12, "md": 4},
+                    bgcolor=BG_INPUT,
+                    border=ft.Border.all(1, BORDER_SUBTLE),
+                    border_radius=ft.BorderRadius.all(RADIUS_MD),
+                    padding=ft.Padding.symmetric(horizontal=12, vertical=8),
+                    content=ft.Column(
+                        spacing=2,
+                        controls=[
+                            ft.Text("NEXT SCHEDULED RUN (TEHRAN)", size=10, weight=ft.FontWeight.W_600, color=TEXT_MUTED),
+                            ft.Text(
+                                f"{next_tehran}  ·  {countdown}" if enabled else "Disabled",
+                                size=12,
+                                font_family=FONT_MONO,
+                                color=ACCENT_CYAN if enabled else TEXT_SECONDARY,
+                                weight=ft.FontWeight.W_600,
+                            ),
+                        ],
+                    ),
+                ),
+                ft.Container(
+                    col={"xs": 12, "md": 4},
+                    bgcolor=BG_INPUT,
+                    border=ft.Border.all(1, BORDER_SUBTLE),
+                    border_radius=ft.BorderRadius.all(RADIUS_MD),
+                    padding=ft.Padding.symmetric(horizontal=12, vertical=8),
+                    content=ft.Column(
+                        spacing=2,
+                        controls=[
+                            ft.Text("LAST AUTOMATED RUN (TEHRAN)", size=10, weight=ft.FontWeight.W_600, color=TEXT_MUTED),
+                            ft.Text(
+                                f"{last_tehran}  ·  {last_status.upper()}",
+                                size=12,
+                                font_family=FONT_MONO,
+                                color=TEXT_PRIMARY,
+                            ),
+                        ],
+                    ),
+                ),
+                ft.Container(
+                    col={"xs": 12, "md": 4},
+                    bgcolor=BG_INPUT,
+                    border=ft.Border.all(1, BORDER_SUBTLE),
+                    border_radius=ft.BorderRadius.all(RADIUS_MD),
+                    padding=ft.Padding.symmetric(horizontal=12, vertical=8),
+                    content=ft.Column(
+                        spacing=2,
+                        controls=[
+                            ft.Text("SCHEDULED TARGET SCOPE", size=10, weight=ft.FontWeight.W_600, color=TEXT_MUTED),
+                            ft.Text(
+                                scope_str,
+                                size=12,
+                                color=TEXT_SECONDARY,
+                                max_lines=1,
+                                overflow=ft.TextOverflow.ELLIPSIS,
+                            ),
+                        ],
+                    ),
+                ),
+            ],
+        )
+
+        body_controls: list[ft.Control] = [top_row, metrics_row]
+        if last_error:
+            body_controls.append(
+                build_callout_banner(
+                    message=str(last_error),
+                    title="Scheduler Notice",
+                    variant="error" if last_status == "stopped_restricted" else "warning",
+                )
+            )
+
+        self.schedule_card_host.content = build_section_card(
+            padding=16,
+            border_color=ft.Colors.with_opacity(0.35, accent) if enabled else BORDER_SUBTLE,
+            content=ft.Column(spacing=10, controls=body_controls),
         )
 
     def _rebuild_log_filter_chips(self) -> None:
@@ -323,7 +502,7 @@ class LiveMonitoringPage:
         self.progress_detail.value = (
             f"Processed {processed:,} of {discovered:,} discovered listings"
             if job_id
-            else "Start a collection job from Crawler Config to monitor real-time progress."
+            else "Start a collection job or enable 24/7 Auto-Scheduler from Crawler Config."
         )
 
         self.pause_btn.disabled = not (is_running and worker_state == "running")
@@ -395,6 +574,11 @@ class LiveMonitoringPage:
             self.state.backend_online = True
             self.apply_status(payload)
             try:
+                sched = await self.api.get_schedule()
+                self.apply_schedule(sched)
+            except ApiClientError:
+                pass
+            try:
                 jobs_resp = await self.api.list_jobs(limit=8)
                 self.apply_jobs(jobs_resp.get("items") or [])
             except ApiClientError:
@@ -424,9 +608,29 @@ class LiveMonitoringPage:
     async def _poll_loop(self) -> None:
         while self._polling_active:
             try:
+                self._poll_counter += 1
                 payload = await self.api.get_crawler_status()
                 self.state.backend_online = True
                 self.apply_status(payload)
+
+                job = payload.get("active_job") or {}
+                sig = (job.get("job_id"), str(payload.get("worker_state") or "idle"))
+                if sig != self._last_tracked_job_sig or self._poll_counter % 3 == 0:
+                    self._last_tracked_job_sig = sig
+                    try:
+                        sched = await self.api.get_schedule()
+                        self.apply_schedule(sched)
+                    except ApiClientError:
+                        self.apply_schedule(self._last_schedule)
+                    try:
+                        jobs_resp = await self.api.list_jobs(limit=8)
+                        self.apply_jobs(jobs_resp.get("items") or [])
+                    except ApiClientError:
+                        pass
+                elif self._last_schedule:
+                    # Keep the live countdown ticking smoothly every 2s
+                    self.apply_schedule(self._last_schedule)
+
                 if self.page is not None:
                     self.page.update()
             except ApiClientError:

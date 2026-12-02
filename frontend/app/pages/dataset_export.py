@@ -349,11 +349,10 @@ class DatasetExportPage:
                         content=ft.Row(
                             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                             vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                            wrap=True,
                             spacing=12,
                             controls=[
                                 self.reset_btn,
-                                ft.Row(spacing=10, controls=[self.preview_btn, self.export_btn]),
+                                ft.Row(spacing=10, tight=True, controls=[self.preview_btn, self.export_btn]),
                             ],
                         ),
                     ),

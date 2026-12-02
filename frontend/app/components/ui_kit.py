@@ -110,11 +110,12 @@ def build_page_header(
 
     left_col = ft.Column(
         spacing=4,
+        expand=True,
         controls=[
             ft.Row(
                 spacing=10,
+                tight=True,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                wrap=True,
                 controls=title_row_controls,
             ),
             *(
@@ -129,17 +130,15 @@ def build_page_header(
     header_row = ft.Row(
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
-        wrap=True,
-        spacing=12,
-        run_spacing=10,
+        spacing=16,
         controls=[
             left_col,
             *(
                 [
                     ft.Row(
                         spacing=10,
+                        tight=True,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        wrap=True,
                         controls=right_controls,
                     )
                 ]
@@ -161,17 +160,18 @@ def build_section_card(
     subtitle: str | None = None,
     header_right: ft.Control | None = None,
     padding: int = 20,
-    expand: bool | int = False,
+    expand: bool | int | None = None,
     col: dict | int | None = None,
     bgcolor: str = BG_SURFACE,
     border_color: str = BORDER_SUBTLE,
 ) -> ft.Container:
     """Elevated surface card with optional structured header bar."""
+    resolved_expand = expand if expand else None
     if not title and not subtitle and header_right is None:
         return card_container(
             content,
             padding=padding,
-            expand=expand,
+            expand=resolved_expand,
             bgcolor=bgcolor,
             border_color=border_color,
             col=col,
@@ -186,10 +186,9 @@ def build_section_card(
     header_row = ft.Row(
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
-        wrap=True,
-        spacing=10,
+        spacing=12,
         controls=[
-            ft.Column(spacing=2, controls=header_left_controls),
+            ft.Column(spacing=2, expand=True, controls=header_left_controls),
             *([header_right] if header_right is not None else []),
         ],
     )
@@ -204,7 +203,7 @@ def build_section_card(
     return card_container(
         body,
         padding=padding,
-        expand=expand,
+        expand=resolved_expand,
         bgcolor=bgcolor,
         border_color=border_color,
         col=col,
@@ -223,7 +222,7 @@ def primary_button(
     disabled: bool = False,
     url: str | None = None,
     tooltip: str | None = None,
-    expand: bool | int = False,
+    expand: bool | int | None = None,
 ) -> ft.FilledButton:
     """Primary high-emphasis Indigo CTA button."""
     return ft.FilledButton(
@@ -233,7 +232,7 @@ def primary_button(
         disabled=disabled,
         url=url,
         tooltip=tooltip,
-        expand=expand,
+        expand=expand if expand else None,
         style=ft.ButtonStyle(
             bgcolor={
                 ft.ControlState.DEFAULT: ACCENT_PRIMARY,
@@ -264,7 +263,7 @@ def secondary_button(
     disabled: bool = False,
     url: str | None = None,
     tooltip: str | None = None,
-    expand: bool | int = False,
+    expand: bool | int | None = None,
 ) -> ft.OutlinedButton:
     """Secondary medium-emphasis outlined button."""
     return ft.OutlinedButton(
@@ -274,7 +273,7 @@ def secondary_button(
         disabled=disabled,
         url=url,
         tooltip=tooltip,
-        expand=expand,
+        expand=expand if expand else None,
         style=ft.ButtonStyle(
             bgcolor={
                 ft.ControlState.DEFAULT: BG_SURFACE,
@@ -403,7 +402,7 @@ def styled_text_field(
     hint_text: str | None = None,
     helper: str | None = None,
     width: int | float | None = None,
-    expand: bool | int = False,
+    expand: bool | int | None = None,
     col: dict | int | None = None,
     prefix_icon: ft.IconData | None = None,
     keyboard_type: ft.KeyboardType | None = None,
@@ -418,7 +417,7 @@ def styled_text_field(
         "hint_text": hint_text,
         "helper": helper,
         "width": width,
-        "expand": expand,
+        "expand": expand if expand else None,
         "prefix_icon": prefix_icon,
         "keyboard_type": keyboard_type,
         "on_submit": on_submit,
@@ -452,7 +451,7 @@ def styled_dropdown(
     value: str | None,
     options: list[ft.dropdown.Option],
     width: int | float | None = None,
-    expand: bool | int = False,
+    expand: bool | int | None = None,
     col: dict | int | None = None,
     on_select: Callable | None = None,
     helper_text: str | None = None,
@@ -463,7 +462,7 @@ def styled_dropdown(
         "value": value,
         "options": options,
         "width": width,
-        "expand": expand,
+        "expand": expand if expand else None,
         "on_select": on_select,
         "helper_text": helper_text,
         "dense": True,
@@ -632,6 +631,7 @@ def build_loading_indicator(label: str = "Loading...", visible: bool = False) ->
     """Subtle inline loading spinner + caption."""
     return ft.Row(
         spacing=8,
+        tight=True,
         visible=visible,
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
         controls=[

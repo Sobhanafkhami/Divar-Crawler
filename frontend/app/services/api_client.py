@@ -94,6 +94,12 @@ class ApiClient:
     async def get_job_detail(self, job_id: str) -> dict[str, Any]:
         return await self._request("GET", f"/api/v1/crawler/jobs/{job_id}")
 
+    async def get_schedule(self) -> dict[str, Any]:
+        return await self._request("GET", "/api/v1/crawler/schedule")
+
+    async def update_schedule(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("PUT", "/api/v1/crawler/schedule", json_body=payload)
+
     async def list_listings(self, **filters: Any) -> dict[str, Any]:
         return await self._request("GET", "/api/v1/listings", params=filters)
 

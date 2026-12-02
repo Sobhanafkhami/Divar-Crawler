@@ -12,6 +12,7 @@ from backend.app.database.base import Base
 from backend.app.models import (  # noqa: F401 - register all ORM models
     CollectionJob,
     CollectionLog,
+    CrawlerSchedule,
     DataQualityReport,
     Listing,
     ListingSnapshot,

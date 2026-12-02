@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-homescope}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homescope_dev_pg16}
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "${POSTGRES_BIND_HOST:-127.0.0.1}:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -34,6 +34,7 @@ services:
       APP_ENV: ${APP_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_JSON: ${LOG_JSON:-true}
+      TZ: Asia/Tehran
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-homescope_divar}
@@ -44,9 +45,12 @@ services:
       API_HOST: 0.0.0.0
       API_PORT: 8000
       API_KEY: ${API_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://127.0.0.1:8000","http://localhost:8000"]}
+      SCHEDULER_TICK_INTERVAL_SEC: ${SCHEDULER_TICK_INTERVAL_SEC:-20}
+      SCHEDULER_MIN_INTERVAL_MINUTES: ${SCHEDULER_MIN_INTERVAL_MINUTES:-10}
       EXPORT_DIR: /app/exports
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "${API_BIND_HOST:-127.0.0.1}:${API_PORT:-8000}:8000"
     volumes:
       - ./exports:/app/exports
     healthcheck:

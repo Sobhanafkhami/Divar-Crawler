@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     CRAWLER_RESPECT_ROBOTS: bool = True
     CRAWLER_INCREMENTAL_SEEN_THRESHOLD: int = 10
 
+    # 24/7 Auto-Scheduler
+    SCHEDULER_TICK_INTERVAL_SEC: float = 20.0
+    SCHEDULER_MIN_INTERVAL_MINUTES: int = 10
+
     # Data Quality & Outlier Thresholds (Tehran residential sales, Toman)
     MIN_VALID_AREA_SQM: float = 15.0
     MAX_VALID_AREA_SQM: float = 2000.0
@@ -87,6 +91,18 @@ class Settings(BaseSettings):
     def enforce_default_delay(cls, v: float) -> float:
         """Ensure default delay never drops below 2.5 seconds."""
         return max(2.5, float(v))
+
+    @field_validator("SCHEDULER_TICK_INTERVAL_SEC")
+    @classmethod
+    def enforce_min_tick_interval(cls, v: float) -> float:
+        """Keep scheduler polling gentle on the database."""
+        return max(5.0, float(v))
+
+    @field_validator("SCHEDULER_MIN_INTERVAL_MINUTES")
+    @classmethod
+    def enforce_min_schedule_interval(cls, v: int) -> int:
+        """Enforce a hard minimum floor of 10 minutes between scheduled crawls."""
+        return max(10, int(v))
 
     def quality_thresholds_dict(self) -> dict[str, float | int]:
         """Return active quality thresholds for persistence in DataQualityReport."""

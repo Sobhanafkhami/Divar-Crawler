@@ -139,7 +139,7 @@ class DataQualityPage:
 
         flagged_header_right = ft.Row(
             spacing=10,
-            wrap=True,
+            tight=True,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
                 self.flag_dd,
@@ -203,11 +203,11 @@ class DataQualityPage:
                     ft.Row(
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        wrap=True,
                         spacing=12,
                         controls=[
                             ft.Row(
                                 spacing=10,
+                                tight=True,
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                                 controls=[
                                     ft.Text("Dataset Health Overview", size=14, weight=ft.FontWeight.W_600, color=TEXT_PRIMARY),
@@ -216,7 +216,7 @@ class DataQualityPage:
                             ),
                             ft.Row(
                                 spacing=16,
-                                wrap=True,
+                                tight=True,
                                 controls=[
                                     ft.Text(f"Total: {format_int(total_records)}", size=12, color=TEXT_SECONDARY),
                                     ft.Text(f"Valid: {format_int(valid_records)} ({valid_ratio * 100:.1f}%)", size=12, color=COLOR_SUCCESS),

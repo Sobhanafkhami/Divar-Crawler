@@ -257,11 +257,11 @@ class ListingsExplorerPage:
                     ft.Row(
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        wrap=True,
                         controls=[
                             self.toggle_filters_btn,
                             ft.Row(
                                 spacing=8,
+                                tight=True,
                                 controls=[self.reset_btn, self.apply_btn],
                             ),
                         ],
@@ -277,10 +277,9 @@ class ListingsExplorerPage:
                     ft.Row(
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        wrap=True,
                         controls=[
                             self.pagination_label,
-                            ft.Row(spacing=8, controls=[self.prev_btn, self.next_btn]),
+                            ft.Row(spacing=8, tight=True, controls=[self.prev_btn, self.next_btn]),
                         ],
                     ),
                     self.table_host,

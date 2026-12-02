@@ -390,3 +390,102 @@ def test_data_quality_card_click_filter_and_dataset_export_tiers() -> None:
     )
     assert "42" in exp_page.result_summary.value
     assert len(exp_page.columns_chip_wrap.controls) == 3
+
+
+def test_controls_avoid_expand_false_for_wrap_compatibility() -> None:
+    """Flet 1.1.4 crashes inside Wrap if children specify expand=False instead of None."""
+    import flet as ft
+    from frontend.app.components.charts import (
+        build_bar_chart_card,
+        build_line_chart_card,
+        build_quality_pie_card,
+    )
+    from frontend.app.components.ui_kit import (
+        build_section_card,
+        primary_button,
+        secondary_button,
+        styled_dropdown,
+        styled_text_field,
+    )
+    from frontend.app.theme.tokens import card_container
+
+    assert card_container(ft.Text("x")).expand is None
+    assert build_section_card(ft.Text("x"), title="Sec").expand is None
+    assert primary_button("Go").expand is None
+    assert secondary_button("Cancel").expand is None
+    assert styled_text_field("Name").expand is None
+    assert styled_dropdown("Pick", "", []).expand is None
+    assert build_bar_chart_card("Bar", ["A"], [1], col={"xs": 12}).expand is None
+    assert build_line_chart_card("Line", [{"date": "2026-12-01", "count": 1}], col={"xs": 12}).expand is None
+    assert build_quality_pie_card("Pie", [{"category": "Valid (Clean)", "count": 1}], col={"xs": 12}).expand is None
+
+
+def test_crawler_config_and_live_monitor_scheduler_ui() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    api = ApiClient(base_url="http://127.0.0.1:8000")
+    state = AppState()
+    cfg = CrawlerConfigPage(api, state)
+
+    cfg.apply_schedule(
+        {
+            "enabled": True,
+            "schedule_type": "daily_hours",
+            "interval_minutes": 180,
+            "daily_hours": ["08:00", "20:00"],
+            "pause_on_restricted": True,
+            "next_run_tehran": "2026-12-02T20:00:00+03:30",
+            "last_run_tehran": "2026-12-02T08:00:00+03:30",
+            "last_status": "completed",
+            "crawl_config": {
+                "adapter": "divar_fixture",
+                "mode": "incremental",
+                "districts": [1, 3],
+                "limit": 40,
+                "max_pages": 4,
+                "request_delay_sec": 7.5,
+            },
+        },
+        populate_crawl_form=True,
+    )
+    assert cfg.schedule_enabled_switch.value is True
+    assert cfg.schedule_type_dd.value == "daily_hours"
+    assert cfg.daily_hours_panel.visible is True
+    assert cfg.interval_panel.visible is False
+    assert cfg.district_checks[1].value is True
+    assert cfg.district_checks[3].value is True
+
+    sched_payload = cfg.build_schedule_payload()
+    assert sched_payload["enabled"] is True
+    assert sched_payload["schedule_type"] == "daily_hours"
+    assert sched_payload["daily_hours"] == ["08:00", "20:00"]
+    assert sched_payload["crawl_config"]["districts"] == [1, 3]
+    assert sched_payload["crawl_config"]["request_delay_sec"] == 7.5
+
+    cfg.daily_hours_field.value = "99:99"
+    assert cfg._validate_schedule_form() is False
+    assert cfg.daily_hours_field.error is not None
+
+    cfg.schedule_type_dd.value = "interval"
+    cfg._sync_schedule_mode_panels()
+    cfg.interval_minutes_field.value = "5"
+    assert cfg._validate_schedule_form() is False
+    assert cfg.interval_minutes_field.error is not None
+    cfg._apply_interval_preset(120)
+    assert cfg._validate_schedule_form() is True
+
+    mon = LiveMonitoringPage(api, state)
+    future_utc = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+    mon.apply_schedule(
+        {
+            "enabled": True,
+            "schedule_type": "interval",
+            "interval_minutes": 120,
+            "next_run_at": future_utc,
+            "next_run_tehran": "2026-12-02T22:00:00+03:30",
+            "last_run_tehran": "2026-12-02T20:00:00+03:30",
+            "last_status": "completed",
+            "crawl_config": {"mode": "incremental", "limit": 50, "request_delay_sec": 6.0},
+        }
+    )
+    assert mon.schedule_card_host.content is not None

@@ -149,7 +149,7 @@ def build_app_theme() -> ft.Theme:
 def card_container(
     content: ft.Control,
     padding: int = 18,
-    expand: bool | int = False,
+    expand: bool | int | None = None,
     bgcolor: str = BG_SURFACE,
     border_color: str = BORDER_SUBTLE,
     shadow: bool = True,
@@ -162,7 +162,7 @@ def card_container(
         "border": ft.Border.all(1, border_color),
         "border_radius": ft.BorderRadius.all(RADIUS_LG),
         "padding": ft.Padding.all(padding),
-        "expand": expand,
+        "expand": expand if expand else None,
         "shadow": CARD_SHADOW if shadow else None,
     }
     if col is not None:

@@ -36,7 +36,7 @@ def _empty_chart(
         title=title,
         subtitle=subtitle,
         col=col,
-        expand=col is None,
+        expand=True if col is None else None,
         content=build_empty_state(
             title="No data yet",
             description=note,
@@ -134,7 +134,7 @@ def build_bar_chart_card(
         title=title,
         subtitle=subtitle,
         col=col,
-        expand=col is None,
+        expand=True if col is None else None,
         content=ft.Container(content=chart, height=224, padding=ft.Padding.only(top=6, right=8)),
     )
 
@@ -232,7 +232,7 @@ def build_line_chart_card(
         title=title,
         subtitle=subtitle,
         col=col,
-        expand=col is None,
+        expand=True if col is None else None,
         content=ft.Container(content=chart, height=224, padding=ft.Padding.only(top=6, right=12)),
     )
 
@@ -342,7 +342,7 @@ def build_quality_pie_card(
         title=title,
         subtitle=subtitle,
         col=col,
-        expand=col is None,
+        expand=True if col is None else None,
         content=ft.Container(
             height=224,
             alignment=ft.Alignment.CENTER,

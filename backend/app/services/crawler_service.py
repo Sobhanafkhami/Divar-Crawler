@@ -2,14 +2,24 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.exceptions import ResourceNotFoundError
 from backend.app.crawler.base import CrawlConfig
+from backend.app.crawler.scheduler.auto_scheduler import (
+    compute_next_run_at,
+    ensure_utc,
+    format_in_timezone,
+    sync_schedule_last_job_status,
+)
 from backend.app.crawler.scheduler.worker import CrawlerWorkerManager
+from backend.app.models.crawler_schedule import CrawlerSchedule
 from backend.app.repositories.job_repo import JobRepository
+from backend.app.repositories.schedule_repo import ScheduleRepository
+from backend.app.schemas.crawler import CrawlerScheduleUpdateRequest
 
 
 class CrawlerService:
@@ -18,6 +28,7 @@ class CrawlerService:
     def __init__(self, worker: CrawlerWorkerManager) -> None:
         self.worker = worker
         self.job_repo = JobRepository()
+        self.schedule_repo = ScheduleRepository()
 
     async def start(self, session: AsyncSession, config: CrawlConfig) -> dict:
         job_id = await self.worker.start_job(config)
@@ -68,3 +79,73 @@ class CrawlerService:
             raise ResourceNotFoundError(f"Collection job '{job_id}' not found.")
         logs = await self.job_repo.list_logs(session, job_id, limit=200)
         return {"job": job, "logs": logs}
+
+    @staticmethod
+    def _serialize_schedule(
+        schedule: CrawlerSchedule, message: Optional[str] = None
+    ) -> dict:
+        now_utc = datetime.now(timezone.utc)
+        tz_name = schedule.timezone or "Asia/Tehran"
+        return {
+            "name": schedule.name,
+            "enabled": schedule.enabled,
+            "schedule_type": schedule.schedule_type,
+            "interval_minutes": schedule.interval_minutes,
+            "daily_hours": list(schedule.daily_hours or []),
+            "timezone": tz_name,
+            "crawl_config": dict(schedule.crawl_config_json or {}),
+            "pause_on_restricted": schedule.pause_on_restricted,
+            "last_run_at": ensure_utc(schedule.last_run_at),
+            "next_run_at": ensure_utc(schedule.next_run_at),
+            "last_run_tehran": format_in_timezone(schedule.last_run_at, tz_name),
+            "next_run_tehran": format_in_timezone(schedule.next_run_at, tz_name),
+            "last_job_id": schedule.last_job_id,
+            "last_status": schedule.last_status,
+            "last_error": schedule.last_error,
+            "updated_at": ensure_utc(schedule.updated_at) or now_utc,
+            "server_time_utc": now_utc,
+            "server_time_tehran": format_in_timezone(now_utc, tz_name) or now_utc.isoformat(),
+            "message": message,
+        }
+
+    async def get_schedule(self, session: AsyncSession) -> dict:
+        schedule = await self.schedule_repo.get_or_create_default(session)
+        schedule = await sync_schedule_last_job_status(
+            session,
+            schedule,
+            job_repo=self.job_repo,
+            schedule_repo=self.schedule_repo,
+        )
+        return self._serialize_schedule(schedule)
+
+    async def update_schedule(
+        self, session: AsyncSession, payload: CrawlerScheduleUpdateRequest
+    ) -> dict:
+        schedule = await self.schedule_repo.get_or_create_default(session)
+        now_utc = datetime.now(timezone.utc)
+        next_run_at = compute_next_run_at(
+            enabled=payload.enabled,
+            schedule_type=payload.schedule_type,
+            interval_minutes=payload.interval_minutes,
+            daily_hours=payload.daily_hours,
+            tz_name=payload.timezone,
+            now_utc=now_utc,
+        )
+        updated = await self.schedule_repo.save_settings(
+            session,
+            schedule,
+            enabled=payload.enabled,
+            schedule_type=payload.schedule_type,
+            interval_minutes=payload.interval_minutes,
+            daily_hours=payload.daily_hours,
+            timezone_name=payload.timezone,
+            pause_on_restricted=payload.pause_on_restricted,
+            crawl_config_json=payload.crawl_config.model_dump(),
+            next_run_at=next_run_at,
+        )
+        msg = (
+            f"Auto-scheduler enabled. Next run: {format_in_timezone(next_run_at, payload.timezone)} ({payload.timezone})."
+            if payload.enabled
+            else "Auto-scheduler saved and disabled."
+        )
+        return self._serialize_schedule(updated, message=msg)

@@ -46,7 +46,7 @@ class DashboardPage:
 
         self.kpi_grid = ft.ResponsiveRow(spacing=14, run_spacing=14)
         self.charts_grid = ft.ResponsiveRow(spacing=16, run_spacing=16)
-        self.status_holder = ft.Row(spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        self.status_holder = ft.Row(spacing=6, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
         self.error_slot = ft.Container(visible=False)
         self.loading_indicator = build_loading_indicator("Syncing metrics...", visible=False)
         self.refresh_btn = secondary_button(
