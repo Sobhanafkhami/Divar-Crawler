@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import flet as ft
 
+from frontend.app.components.sidebar import NavigationSidebar
+from frontend.app.components.ui_kit import build_callout_banner, secondary_button
 from frontend.app.pages.crawler_config import CrawlerConfigPage
 from frontend.app.pages.dashboard import DashboardPage
 from frontend.app.pages.data_quality import DataQualityPage
@@ -13,14 +15,8 @@ from frontend.app.pages.live_monitoring import LiveMonitoringPage
 from frontend.app.services.api_client import ApiClient, ApiClientError
 from frontend.app.state.app_state import AppState
 from frontend.app.theme.tokens import (
-    ACCENT_PRIMARY,
     BG_PRIMARY,
-    BG_SURFACE,
-    BORDER_SUBTLE,
-    COLOR_ERROR,
-    COLOR_SUCCESS,
-    TEXT_PRIMARY,
-    TEXT_SECONDARY,
+    build_app_theme,
 )
 
 
@@ -43,23 +39,75 @@ def build_shell(page: ft.Page, api: ApiClient | None = None) -> tuple[ft.Row, li
     content_host = ft.Container(
         content=pages[0].root,
         expand=True,
-        padding=ft.Padding.all(20),
+        padding=ft.Padding.symmetric(horizontal=28, vertical=24),
     )
 
-    backend_badge = ft.Row(
-        spacing=6,
-        controls=[
-            ft.Icon(ft.Icons.CIRCLE, size=10, color=COLOR_ERROR),
-            ft.Text("API: Checking...", size=11, color=TEXT_SECONDARY),
-        ],
+    offline_banner_host = ft.Container(
+        visible=False,
+        padding=ft.Padding.only(left=28, right=28, top=18),
     )
+
+    manual_collapse = {"pinned": False}
+
+    def _on_sidebar_toggle(collapsed: bool) -> None:
+        manual_collapse["pinned"] = True
+        state.sidebar_collapsed = collapsed
+        if page is not None:
+            page.update()
+
+    async def check_health_and_sync() -> None:
+        try:
+            await client.health()
+            state.backend_online = True
+        except ApiClientError:
+            state.backend_online = False
+        _sync_shell_status()
+        await pages[state.active_tab_index].refresh()
+        if page is not None:
+            page.update()
+
+    def _trigger_health_retry(_e: ft.ControlEvent | None = None) -> None:
+        if page is not None:
+            page.run_task(check_health_and_sync)
+
+    sidebar = NavigationSidebar(
+        on_select=lambda idx: switch_tab(idx),
+        on_retry_health=_trigger_health_retry,
+        on_toggle_collapse=_on_sidebar_toggle,
+        backend_host=client.base_url,
+    )
+
+    def _sync_shell_status() -> None:
+        sidebar.set_backend_status(state.backend_online)
+        sidebar.set_worker_state(state.active_worker_state)
+
+        if state.backend_online is False:
+            offline_banner_host.visible = True
+            offline_banner_host.content = build_callout_banner(
+                title="FastAPI Backend Unreachable",
+                message=(
+                    f"Cannot reach API at {client.base_url}. Ensure the backend service is running "
+                    "and retry the connection."
+                ),
+                variant="error",
+                icon=ft.Icons.CLOUD_OFF_ROUNDED,
+                action=secondary_button(
+                    "Retry Connection",
+                    icon=ft.Icons.REFRESH_ROUNDED,
+                    on_click=_trigger_health_retry,
+                ),
+            )
+        else:
+            offline_banner_host.visible = False
+
+    state.on_status_change = _sync_shell_status
 
     def switch_tab(idx: int) -> None:
         state.active_tab_index = idx
-        rail.selected_index = idx
+        sidebar.set_active(idx)
         content_host.content = pages[idx].root
 
-        # Manage live polling strictly while Screen 3 is open
+        # Manage live polling strictly while Screen 3 (Live Monitor) is open
         monitor_page: LiveMonitoringPage = pages[2]  # type: ignore[assignment]
         if idx == 2:
             monitor_page.start_polling()
@@ -72,71 +120,21 @@ def build_shell(page: ft.Page, api: ApiClient | None = None) -> tuple[ft.Row, li
 
     state.on_navigate = switch_tab
 
-    rail = ft.NavigationRail(
-        selected_index=0,
-        label_type=ft.NavigationRailLabelType.ALL,
-        min_width=92,
-        bgcolor=BG_SURFACE,
-        indicator_color=ACCENT_PRIMARY,
-        leading=ft.Container(
-            padding=ft.Padding.symmetric(vertical=14, horizontal=8),
-            content=ft.Column(
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                spacing=4,
-                controls=[
-                    ft.Icon(ft.Icons.APARTMENT, size=28, color=ACCENT_PRIMARY),
-                    ft.Text("HomeScope", size=12, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
-                ],
-            ),
-        ),
-        trailing=ft.Container(
-            padding=ft.Padding.all(10),
-            content=backend_badge,
-        ),
-        destinations=[
-            ft.NavigationRailDestination(
-                icon=ft.Icons.DASHBOARD_OUTLINED,
-                selected_icon=ft.Icons.DASHBOARD,
-                label="Dashboard",
-            ),
-            ft.NavigationRailDestination(
-                icon=ft.Icons.TUNE_OUTLINED,
-                selected_icon=ft.Icons.TUNE,
-                label="Config",
-            ),
-            ft.NavigationRailDestination(
-                icon=ft.Icons.MONITOR_HEART_OUTLINED,
-                selected_icon=ft.Icons.MONITOR_HEART,
-                label="Monitor",
-            ),
-            ft.NavigationRailDestination(
-                icon=ft.Icons.TABLE_CHART_OUTLINED,
-                selected_icon=ft.Icons.TABLE_CHART,
-                label="Explorer",
-            ),
-            ft.NavigationRailDestination(
-                icon=ft.Icons.FACT_CHECK_OUTLINED,
-                selected_icon=ft.Icons.FACT_CHECK,
-                label="Quality",
-            ),
-            ft.NavigationRailDestination(
-                icon=ft.Icons.DOWNLOAD_OUTLINED,
-                selected_icon=ft.Icons.DOWNLOAD,
-                label="Export",
-            ),
+    workspace_column = ft.Column(
+        expand=True,
+        spacing=0,
+        controls=[
+            offline_banner_host,
+            content_host,
         ],
-        on_change=lambda e: switch_tab(int(e.control.selected_index or 0)),
     )
 
     layout = ft.Row(
         expand=True,
         spacing=0,
         controls=[
-            ft.Container(
-                content=rail,
-                border=ft.Border.only(right=ft.BorderSide(1, BORDER_SUBTLE)),
-            ),
-            content_host,
+            sidebar.root,
+            workspace_column,
         ],
     )
 
@@ -144,21 +142,25 @@ def build_shell(page: ft.Page, api: ApiClient | None = None) -> tuple[ft.Row, li
         try:
             await client.health()
             state.backend_online = True
-            backend_badge.controls = [
-                ft.Icon(ft.Icons.CIRCLE, size=10, color=COLOR_SUCCESS),
-                ft.Text("API: Online", size=11, color=TEXT_PRIMARY),
-            ]
         except ApiClientError:
             state.backend_online = False
-            backend_badge.controls = [
-                ft.Icon(ft.Icons.CIRCLE, size=10, color=COLOR_ERROR),
-                ft.Text("API: Offline", size=11, color=COLOR_ERROR),
-            ]
+        _sync_shell_status()
         await pages[0].refresh()
+        _sync_shell_status()
         if page is not None:
             page.update()
 
+    def _handle_resize(_e: ft.ControlEvent) -> None:
+        if page is None or page.width is None or manual_collapse["pinned"]:
+            return
+        should_collapse = page.width < 1120
+        if sidebar.collapsed != should_collapse:
+            sidebar.set_collapsed(should_collapse)
+            state.sidebar_collapsed = should_collapse
+            page.update()
+
     if page is not None:
+        page.on_resize = _handle_resize
         page.run_task(bootstrap)
 
     return layout, pages
@@ -166,14 +168,16 @@ def build_shell(page: ft.Page, api: ApiClient | None = None) -> tuple[ft.Row, li
 
 async def main(page: ft.Page) -> None:
     """Flet desktop entrypoint."""
-    page.title = "Divar Real Estate Data Collector — Tehran ML Dataset Studio"
+    page.title = "HomeScope AI — Tehran Real Estate Dataset Studio"
+    page.theme = build_app_theme()
+    page.dark_theme = build_app_theme()
     page.theme_mode = ft.ThemeMode.DARK
     page.bgcolor = BG_PRIMARY
     page.padding = 0
-    page.window.width = 1360
-    page.window.height = 860
-    page.window.min_width = 1040
-    page.window.min_height = 700
+    page.window.width = 1380
+    page.window.height = 880
+    page.window.min_width = 1020
+    page.window.min_height = 680
 
     layout, _pages = build_shell(page)
     page.add(layout)

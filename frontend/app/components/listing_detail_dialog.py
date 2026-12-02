@@ -6,135 +6,366 @@ from typing import Any
 
 import flet as ft
 
+from frontend.app.components.status_badge import build_flag_pill, build_status_badge
+from frontend.app.components.ui_kit import (
+    build_tag_chip,
+    primary_button,
+    secondary_button,
+)
 from frontend.app.theme.tokens import (
+    ACCENT_CYAN,
     BG_ELEVATED,
+    BG_INPUT,
     BG_SURFACE,
+    BORDER_SUBTLE,
     COLOR_ERROR,
+    COLOR_INFO,
     COLOR_SUCCESS,
     COLOR_WARNING,
+    FONT_MONO,
+    RADIUS_LG,
+    RADIUS_MD,
+    RADIUS_XL,
+    TEXT_MUTED,
     TEXT_PRIMARY,
     TEXT_SECONDARY,
+    format_timestamp,
     format_toman,
 )
 
 
+def _metric_tile(label: str, value: str, accent: str = TEXT_PRIMARY) -> ft.Container:
+    return ft.Container(
+        expand=True,
+        bgcolor=BG_ELEVATED,
+        border=ft.Border.all(1, BORDER_SUBTLE),
+        border_radius=ft.BorderRadius.all(RADIUS_MD),
+        padding=ft.Padding.symmetric(horizontal=12, vertical=10),
+        content=ft.Column(
+            spacing=3,
+            controls=[
+                ft.Text(label, size=11, color=TEXT_MUTED, weight=ft.FontWeight.W_500),
+                ft.Text(
+                    value,
+                    size=13,
+                    color=accent,
+                    weight=ft.FontWeight.BOLD,
+                    max_lines=1,
+                    overflow=ft.TextOverflow.ELLIPSIS,
+                ),
+            ],
+        ),
+    )
+
+
+def _amenity_pill(label: str, icon: ft.IconData, val: bool | None) -> ft.Container:
+    if val is True:
+        color = COLOR_SUCCESS
+        status = "Yes"
+    elif val is False:
+        color = TEXT_MUTED
+        status = "No"
+    else:
+        color = TEXT_MUTED
+        status = "—"
+
+    return ft.Container(
+        bgcolor=ft.Colors.with_opacity(0.10, color) if val is True else BG_INPUT,
+        border=ft.Border.all(
+            1,
+            ft.Colors.with_opacity(0.30, color) if val is True else BORDER_SUBTLE,
+        ),
+        border_radius=ft.BorderRadius.all(RADIUS_MD),
+        padding=ft.Padding.symmetric(horizontal=10, vertical=6),
+        content=ft.Row(
+            spacing=6,
+            tight=True,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                ft.Icon(icon, size=15, color=color),
+                ft.Text(f"{label}: {status}", size=11, color=color if val is True else TEXT_SECONDARY, weight=ft.FontWeight.W_500),
+            ],
+        ),
+    )
+
+
+def _kv_row(label: str, value: Any, mono: bool = False) -> ft.Row:
+    text_val = str(value) if value not in (None, "") else "—"
+    return ft.Row(
+        spacing=10,
+        vertical_alignment=ft.CrossAxisAlignment.START,
+        controls=[
+            ft.Container(
+                width=124,
+                content=ft.Text(label, size=11, color=TEXT_MUTED, weight=ft.FontWeight.W_500),
+            ),
+            ft.Text(
+                text_val,
+                size=12,
+                color=TEXT_PRIMARY,
+                font_family=FONT_MONO if mono else None,
+                selectable=True,
+                expand=True,
+            ),
+        ],
+    )
+
+
 def open_listing_detail_dialog(page: ft.Page, detail_payload: dict[str, Any]) -> None:
-    """Show an AlertDialog with normalized vs raw fields, flags, and snapshots."""
+    """Show a modern AlertDialog with normalized vs raw fields, flags, and snapshots."""
     listing = detail_payload.get("listing", {})
     snapshots = detail_payload.get("snapshots", [])
 
-    flags = listing.get("quality_flags") or []
-    flag_chips = [
-        ft.Container(
-            content=ft.Text(flag, size=11, color=TEXT_PRIMARY),
-            bgcolor=COLOR_WARNING if "incomplete" in flag else COLOR_ERROR,
-            border_radius=ft.BorderRadius.all(10),
-            padding=ft.Padding.symmetric(horizontal=8, vertical=3),
-        )
-        for flag in flags
-    ]
-
     lid = str(listing.get("listing_id") or "")
     source_url = str(listing.get("source_url") or (f"https://divar.ir/v/{lid}" if lid else ""))
+    is_valid = bool(listing.get("is_valid", False))
+    score = listing.get("quality_score")
+    score_val = float(score) if score is not None else 0.0
+    score_color = COLOR_SUCCESS if score_val >= 0.8 else (COLOR_WARNING if score_val >= 0.5 else COLOR_ERROR)
 
-    info_rows = [
-        ("Listing ID", lid),
-        ("Listing URL", source_url or "—"),
-        ("Title", listing.get("title")),
-        ("District / Neighborhood", f"{listing.get('district') or '—'} / {listing.get('neighborhood') or '—'}"),
-        ("Raw Neighborhood", listing.get("neighborhood_raw")),
-        ("Price (Normalized)", format_toman(listing.get("price_amount"))),
-        ("Price (Raw)", listing.get("price_raw")),
-        ("Currency / Unit", f"{listing.get('price_currency') or '—'} -> {listing.get('price_unit') or '—'}"),
-        ("Price / sqm", format_toman(listing.get("price_per_sqm"))),
-        ("Area (sqm)", f"{listing.get('area_sqm') or '—'} (raw: {listing.get('area_raw') or '—'})"),
-        ("Bedrooms / Year", f"{listing.get('bedrooms') if listing.get('bedrooms') is not None else '—'} / {listing.get('construction_year') or '—'}"),
-        ("Floor / Total", f"{listing.get('floor_number') if listing.get('floor_number') is not None else '—'} / {listing.get('total_floors') or '—'}"),
-        ("Amenities", f"Elevator={listing.get('elevator')} | Parking={listing.get('parking')} | Storage={listing.get('storage')} | Balcony={listing.get('balcony')}"),
-        ("Geo Precision", f"{listing.get('geo_precision') or '—'} ({listing.get('latitude')}, {listing.get('longitude')})"),
-        ("Published At", listing.get("published_at") or listing.get("published_at_raw")),
-        ("Collected / Last Seen", f"{listing.get('collected_at')} / {listing.get('last_seen_at')}"),
-        ("Quality Score / Valid", f"{listing.get('quality_score')} | is_valid={listing.get('is_valid')}"),
-    ]
+    flags = listing.get("quality_flags") or []
+    flags_section = (
+        ft.Row(wrap=True, spacing=6, run_spacing=6, controls=[build_flag_pill(str(f)) for f in flags])
+        if flags
+        else build_tag_chip("No quality flags — clean record", color=COLOR_SUCCESS)
+    )
 
-    spec_controls = [
-        ft.Row(
+    area_val = listing.get("area_sqm")
+    area_display = f"{area_val:g} m²" if area_val is not None else "—"
+    beds = listing.get("bedrooms")
+    year = listing.get("construction_year")
+    floor = listing.get("floor_number")
+    total_floors = listing.get("total_floors")
+    floor_str = f"{floor if floor is not None else '—'}/{total_floors or '—'}"
+    specs_display = f"{beds if beds is not None else '—'} bd · {year or '—'} · Fl {floor_str}"
+
+    hero_strip = ft.Row(
+        spacing=10,
+        controls=[
+            _metric_tile("Normalized Price", format_toman(listing.get("price_amount")), ACCENT_CYAN),
+            _metric_tile("Price / sqm", format_toman(listing.get("price_per_sqm"))),
+            _metric_tile("Area", area_display),
+            _metric_tile("Specs (Beds · Yr · Floor)", specs_display),
+        ],
+    )
+
+    amenities_row = ft.Row(
+        wrap=True,
+        spacing=8,
+        run_spacing=8,
+        controls=[
+            _amenity_pill("Elevator", ft.Icons.ELEVATOR_OUTLINED, listing.get("elevator")),
+            _amenity_pill("Parking", ft.Icons.LOCAL_PARKING_ROUNDED, listing.get("parking")),
+            _amenity_pill("Storage", ft.Icons.INVENTORY_2_OUTLINED, listing.get("storage")),
+            _amenity_pill("Balcony", ft.Icons.BALCONY_OUTLINED, listing.get("balcony")),
+        ],
+    )
+
+    lat = listing.get("latitude")
+    lon = listing.get("longitude")
+    coords = f"{lat}, {lon}" if lat is not None and lon is not None else "—"
+    geo_display = f"{listing.get('geo_precision') or '—'} ({coords})"
+
+    left_panel = ft.Container(
+        col={"xs": 12, "md": 6},
+        bgcolor=BG_INPUT,
+        border=ft.Border.all(1, BORDER_SUBTLE),
+        border_radius=ft.BorderRadius.all(RADIUS_LG),
+        padding=ft.Padding.all(14),
+        content=ft.Column(
+            spacing=8,
             controls=[
-                ft.Container(width=180, content=ft.Text(k, size=12, color=TEXT_SECONDARY, weight=ft.FontWeight.W_600)),
-                ft.Text(str(v if v is not None else "—"), size=12, color=TEXT_PRIMARY, selectable=True, expand=True),
-            ]
-        )
-        for k, v in info_rows
-    ]
+                ft.Text("LOCATION & SOURCE", size=11, weight=ft.FontWeight.W_600, color=TEXT_MUTED),
+                _kv_row("District", listing.get("district")),
+                _kv_row("Neighborhood", listing.get("neighborhood")),
+                _kv_row("Raw Neighborhood", listing.get("neighborhood_raw")),
+                _kv_row("Geo Precision", geo_display),
+                _kv_row("Source URL", source_url, mono=True),
+            ],
+        ),
+    )
+
+    currency_unit = f"{listing.get('price_currency') or '—'} → {listing.get('price_unit') or '—'}"
+    collected_str = format_timestamp(listing.get("collected_at"))
+    last_seen_str = format_timestamp(listing.get("last_seen_at"))
+    published_str = format_timestamp(listing.get("published_at")) if listing.get("published_at") else (listing.get("published_at_raw") or "—")
+
+    right_panel = ft.Container(
+        col={"xs": 12, "md": 6},
+        bgcolor=BG_INPUT,
+        border=ft.Border.all(1, BORDER_SUBTLE),
+        border_radius=ft.BorderRadius.all(RADIUS_LG),
+        padding=ft.Padding.all(14),
+        content=ft.Column(
+            spacing=8,
+            controls=[
+                ft.Text("PRICING & AUDIT METADATA", size=11, weight=ft.FontWeight.W_600, color=TEXT_MUTED),
+                _kv_row("Price (Raw)", listing.get("price_raw")),
+                _kv_row("Currency / Unit", currency_unit),
+                _kv_row("Area (Raw)", listing.get("area_raw")),
+                _kv_row("Published At", published_str, mono=True),
+                _kv_row("Collected / Seen", f"{collected_str} / {last_seen_str}", mono=True),
+            ],
+        ),
+    )
+
+    desc_box = ft.Container(
+        bgcolor=BG_INPUT,
+        border=ft.Border.all(1, BORDER_SUBTLE),
+        border_radius=ft.BorderRadius.all(RADIUS_LG),
+        padding=ft.Padding.all(14),
+        content=ft.Column(
+            spacing=6,
+            controls=[
+                ft.Text("DESCRIPTION (PII-SANITIZED)", size=11, weight=ft.FontWeight.W_600, color=TEXT_MUTED),
+                ft.Text(
+                    listing.get("description") or "No description recorded.",
+                    size=12,
+                    color=TEXT_SECONDARY,
+                    selectable=True,
+                ),
+            ],
+        ),
+    )
 
     snap_controls: list[ft.Control] = []
     for snap in snapshots[:15]:
         delta = snap.get("price_delta")
-        delta_str = f" (delta: {delta:+,} Toman)" if delta is not None else ""
-        changed = ", ".join(snap.get("changed_fields") or [])
+        changed = snap.get("changed_fields") or []
+        obs_str = format_timestamp(snap.get("observed_at"))
+        delta_chip = (
+            build_tag_chip(
+                f"{delta:+,} Toman",
+                color=COLOR_WARNING if delta > 0 else COLOR_INFO,
+                mono=True,
+            )
+            if delta is not None and delta != 0
+            else None
+        )
+        field_chips = (
+            [build_tag_chip(str(cf), color=ACCENT_CYAN, mono=True) for cf in changed]
+            if changed
+            else [build_tag_chip("initial observation", color=COLOR_SUCCESS)]
+        )
         snap_controls.append(
             ft.Container(
                 bgcolor=BG_ELEVATED,
-                border_radius=ft.BorderRadius.all(8),
-                padding=ft.Padding.all(8),
+                border=ft.Border.all(1, BORDER_SUBTLE),
+                border_radius=ft.BorderRadius.all(RADIUS_MD),
+                padding=ft.Padding.symmetric(horizontal=12, vertical=10),
                 content=ft.Column(
-                    spacing=2,
+                    spacing=6,
                     controls=[
-                        ft.Text(
-                            f"Observed: {snap.get('observed_at')} | Price: {format_toman(snap.get('price_amount'))}{delta_str}",
-                            size=12,
-                            color=TEXT_PRIMARY,
+                        ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            wrap=True,
+                            controls=[
+                                ft.Row(
+                                    spacing=8,
+                                    controls=[
+                                        ft.Icon(ft.Icons.HISTORY_ROUNDED, size=14, color=TEXT_MUTED),
+                                        ft.Text(obs_str, size=12, font_family=FONT_MONO, color=TEXT_SECONDARY),
+                                        ft.Text(format_toman(snap.get("price_amount")), size=12, weight=ft.FontWeight.W_600, color=TEXT_PRIMARY),
+                                    ],
+                                ),
+                                *([delta_chip] if delta_chip is not None else []),
+                            ],
                         ),
-                        ft.Text(
-                            f"Changed fields: {changed or 'initial observation'}",
-                            size=11,
-                            color=COLOR_WARNING if changed else COLOR_SUCCESS,
-                        ),
+                        ft.Row(wrap=True, spacing=6, run_spacing=4, controls=field_chips),
                     ],
                 ),
             )
         )
 
+    dialog_title = ft.Column(
+        spacing=8,
+        controls=[
+            ft.Row(
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+                spacing=12,
+                controls=[
+                    ft.Text(
+                        str(listing.get("title") or f"Listing {lid}"),
+                        size=16,
+                        weight=ft.FontWeight.BOLD,
+                        color=TEXT_PRIMARY,
+                        max_lines=2,
+                        overflow=ft.TextOverflow.ELLIPSIS,
+                        expand=True,
+                    ),
+                    ft.Row(
+                        spacing=8,
+                        controls=[
+                            build_status_badge("valid" if is_valid else "rejected"),
+                            build_tag_chip(f"Score {score_val:.2f}", color=score_color, mono=True),
+                        ],
+                    ),
+                ],
+            ),
+            ft.Row(
+                spacing=8,
+                controls=[
+                    build_tag_chip(f"ID: {lid or '—'}", color=TEXT_SECONDARY, mono=True),
+                    *(
+                        [build_tag_chip(str(listing.get("district")), color=COLOR_INFO)]
+                        if listing.get("district")
+                        else []
+                    ),
+                ],
+            ),
+        ],
+    )
+
     dialog = ft.AlertDialog(
         modal=True,
         bgcolor=BG_SURFACE,
-        title=ft.Text(
-            f"Listing Inspection: {listing.get('listing_id', '')}",
-            color=TEXT_PRIMARY,
-            size=16,
-            weight=ft.FontWeight.BOLD,
-        ),
+        shape=ft.RoundedRectangleBorder(radius=RADIUS_XL),
+        title=dialog_title,
         content=ft.Container(
-            width=760,
-            height=520,
+            width=820,
+            height=540,
             content=ft.Column(
                 scroll=ft.ScrollMode.AUTO,
-                spacing=10,
+                spacing=14,
                 controls=[
-                    ft.Row(wrap=True, spacing=6, controls=flag_chips)
-                    if flag_chips
-                    else ft.Text("No quality flags (clean record)", size=12, color=COLOR_SUCCESS),
-                    ft.Divider(),
-                    *spec_controls,
-                    ft.Divider(),
-                    ft.Text("Description (PII-Sanitized)", size=13, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
-                    ft.Text(listing.get("description") or "—", size=12, color=TEXT_SECONDARY, selectable=True),
-                    ft.Divider(),
-                    ft.Text(f"Historical Snapshots ({len(snapshots)})", size=13, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
-                    *(snap_controls or [ft.Text("No snapshots recorded.", size=12, color=TEXT_SECONDARY)]),
+                    hero_strip,
+                    flags_section,
+                    amenities_row,
+                    ft.ResponsiveRow(spacing=12, run_spacing=12, controls=[left_panel, right_panel]),
+                    desc_box,
+                    ft.Column(
+                        spacing=8,
+                        controls=[
+                            ft.Text(
+                                f"HISTORICAL SNAPSHOTS ({len(snapshots)})",
+                                size=11,
+                                weight=ft.FontWeight.W_600,
+                                color=TEXT_MUTED,
+                            ),
+                            *(
+                                snap_controls
+                                or [
+                                    ft.Text(
+                                        "No historical snapshots recorded.",
+                                        size=12,
+                                        color=TEXT_MUTED,
+                                    )
+                                ]
+                            ),
+                        ],
+                    ),
                 ],
             ),
         ),
+        actions_padding=ft.Padding.only(left=24, right=24, bottom=18, top=8),
         actions=[
-            ft.FilledButton(
-                content="Open Ad on Divar",
-                icon=ft.Icons.OPEN_IN_NEW,
+            secondary_button("Close", on_click=lambda _e: page.pop_dialog()),
+            primary_button(
+                "Open Ad on Divar",
+                icon=ft.Icons.OPEN_IN_NEW_ROUNDED,
                 url=source_url or None,
                 disabled=not bool(source_url),
-            ),
-            ft.TextButton(
-                content="Close",
-                on_click=lambda _e: page.pop_dialog(),
             ),
         ],
     )

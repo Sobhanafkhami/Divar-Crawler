@@ -15,5 +15,8 @@ class AppState:
     export_dir: str = field(default_factory=lambda: os.getenv("EXPORT_DIR", "./exports"))
     neighborhoods: list[dict[str, Any]] = field(default_factory=list)
     backend_online: bool = False
+    active_worker_state: str = "idle"
+    sidebar_collapsed: bool = False
     last_error: Optional[str] = None
     on_navigate: Optional[Callable[[int], None]] = None
+    on_status_change: Optional[Callable[[], None]] = None

@@ -189,3 +189,204 @@ def test_all_six_screens_instantiate_and_render_mock_data() -> None:
         },
     )
     assert dummy_page.shown is not None
+
+
+def test_ui_kit_components_and_confirm_dialog() -> None:
+    import flet as ft
+    from frontend.app.components.ui_kit import (
+        build_callout_banner,
+        build_empty_state,
+        build_error_state,
+        build_page_header,
+        build_section_card,
+        open_confirm_dialog,
+        primary_button,
+    )
+
+    header = build_page_header("Title", "Subtitle", actions=[primary_button("Go")])
+    assert header is not None
+    card = build_section_card(ft.Text("Body"), title="Section", subtitle="Details")
+    assert card is not None
+    banner = build_callout_banner("Notice", title="Heads up", variant="warning")
+    assert banner is not None
+    empty = build_empty_state("Empty", "Nothing here")
+    assert empty is not None
+    err = build_error_state("Failed", "Timeout", on_retry=lambda _e: None)
+    assert err is not None
+
+    class _ConfirmDummyPage:
+        def __init__(self) -> None:
+            self.dialog = None
+            self.popped = False
+
+        def show_dialog(self, dlg) -> None:
+            self.dialog = dlg
+
+        def pop_dialog(self) -> None:
+            self.popped = True
+
+    confirmed = {"called": False}
+    dp = _ConfirmDummyPage()
+    open_confirm_dialog(
+        dp,  # type: ignore[arg-type]
+        title="Stop Job",
+        message="Confirm stopping?",
+        is_destructive=True,
+        on_confirm=lambda: confirmed.__setitem__("called", True),
+    )
+    assert dp.dialog is not None
+    assert len(dp.dialog.actions) == 2
+    dp.dialog.actions[1].on_click(None)
+    assert dp.popped is True
+    assert confirmed["called"] is True
+
+
+def test_sidebar_navigation_collapse_and_status() -> None:
+    from frontend.app.components.sidebar import NavigationSidebar
+
+    selected_tabs: list[int] = []
+    sidebar = NavigationSidebar(
+        on_select=lambda idx: selected_tabs.append(idx),
+        backend_host="http://127.0.0.1:8000",
+    )
+    assert sidebar.root.width == sidebar.EXPANDED_WIDTH
+    sidebar.set_active(3)
+    assert sidebar.active_index == 3
+
+    sidebar.set_collapsed(True)
+    assert sidebar.collapsed is True
+    assert sidebar.root.width == sidebar.COLLAPSED_WIDTH
+
+    sidebar.set_backend_status(True)
+    sidebar.set_worker_state("running")
+    assert sidebar.backend_online is True
+    assert sidebar.worker_state == "running"
+
+
+def test_crawler_config_validation_and_district_selection() -> None:
+    api = ApiClient(base_url="http://127.0.0.1:8000")
+    cfg = CrawlerConfigPage(api, AppState())
+
+    cfg._select_all_districts(True)
+    assert all(cb.value for cb in cfg.district_checks.values())
+    assert len(cfg.build_start_payload()["districts"]) == 22
+
+    cfg._select_all_districts(False)
+    assert cfg.build_start_payload()["districts"] == []
+
+    cfg.limit_field.value = "999"
+    assert cfg._validate_form() is False
+    assert cfg.limit_field.error is not None
+
+    cfg.limit_field.value = "50"
+    cfg.max_pages_field.value = "0"
+    assert cfg._validate_form() is False
+    assert cfg.max_pages_field.error is not None
+
+    cfg.max_pages_field.value = "4"
+    assert cfg._validate_form() is True
+
+
+def test_live_monitoring_log_filtering_and_jobs_table() -> None:
+    api = ApiClient(base_url="http://127.0.0.1:8000")
+    mon = LiveMonitoringPage(api, AppState())
+    mon.apply_status(
+        {
+            "is_running": True,
+            "worker_state": "running",
+            "active_job": {"job_id": "job_abc", "progress_percent": 50.0, "records_discovered": 10, "records_processed": 5},
+            "recent_logs": [
+                {"timestamp": "2026-12-01T10:00:00", "level": "INFO", "event": "fetch", "message": "ok"},
+                {"timestamp": "2026-12-01T10:00:02", "level": "WARNING", "event": "parse", "message": "warn"},
+                {"timestamp": "2026-12-01T10:00:04", "level": "ERROR", "event": "http", "message": "err"},
+            ],
+        }
+    )
+    assert len(mon.log_list.controls) == 3
+
+    mon._set_log_filter("WARNING")
+    assert len(mon.log_list.controls) == 1
+
+    mon._set_log_filter("ERROR")
+    assert len(mon.log_list.controls) == 1
+
+    mon.apply_jobs(
+        [
+            {
+                "job_id": "job_abc",
+                "adapter": "divar_fixture",
+                "mode": "initial",
+                "status": "completed",
+                "pages_fetched": 2,
+                "records_saved": 8,
+                "records_rejected": 1,
+                "start_time": "2026-12-01T10:00:00Z",
+            }
+        ]
+    )
+    assert len(mon.jobs_table.rows) == 1
+
+
+def test_listings_explorer_pagination_empty_state_and_validation() -> None:
+    api = ApiClient(base_url="http://127.0.0.1:8000")
+    exp = ListingsExplorerPage(api, AppState())
+
+    exp.apply_listings({"total": 0, "total_pages": 1, "items": []})
+    assert len(exp.table.rows) == 0
+    assert exp.table_host.content is exp.empty_state_holder
+    assert exp.prev_btn.disabled is True
+    assert exp.next_btn.disabled is True
+
+    exp._on_toggle_advanced(None)  # type: ignore[arg-type]
+    assert exp.advanced_filters_panel.visible is True
+
+    exp.min_price_field.value = "5000"
+    exp.max_price_field.value = "1000"
+    assert exp._validate_filters() is False
+    assert exp.max_price_field.error is not None
+
+    exp.date_from_field.value = "bad-date"
+    assert exp._validate_filters() is False
+    assert exp.date_from_field.error is not None
+
+
+def test_data_quality_card_click_filter_and_dataset_export_tiers() -> None:
+    api = ApiClient(base_url="http://127.0.0.1:8000")
+    qual = DataQualityPage(api, AppState())
+    qual.apply_quality_data(
+        {
+            "live_summary": {"total_records": 10, "valid_records": 8, "rejected_records": 2, "missing_price_count": 2},
+            "flagged_listings": [],
+            "flagged_total": 0,
+        }
+    )
+    assert qual.table_host.content is qual.empty_state_holder
+
+    qual._on_issue_card_click("missing_price")
+    assert qual.flag_dd.value == "missing_price"
+    qual._on_issue_card_click("missing_price")
+    assert qual.flag_dd.value == ""
+
+    exp_page = DatasetExportPage(api, AppState())
+    assert exp_page.include_raw_cb.disabled is True
+    exp_page._select_tier("cleaned")
+    assert exp_page.tier_dd.value == "cleaned"
+    assert exp_page.include_raw_cb.disabled is False
+    exp_page._select_tier("ml_ready")
+    assert exp_page.include_raw_cb.disabled is True
+
+    exp_page.min_quality_field.value = "1.5"
+    assert exp_page._validate_inputs() is False
+    assert exp_page.min_quality_field.error is not None
+    exp_page.min_quality_field.value = "0.8"
+    assert exp_page._validate_inputs() is True
+
+    exp_page.apply_preview(
+        {
+            "dataset_type": "ml_ready",
+            "row_count": 42,
+            "columns": ["listing_id", "area_sqm", "price_amount"],
+        }
+    )
+    assert "42" in exp_page.result_summary.value
+    assert len(exp_page.columns_chip_wrap.controls) == 3
