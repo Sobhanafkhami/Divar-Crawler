@@ -1,0 +1,67 @@
+services:
+  db:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    container_name: homescope_divar_pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-homescope_divar}
+      POSTGRES_USER: ${POSTGRES_USER:-homescope}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homescope_dev_pg16}
+    ports:
+      - "${POSTGRES_BIND_HOST:-127.0.0.1}:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-homescope} -d ${POSTGRES_DB:-homescope_divar}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: ${BACKEND_IMAGE:-homescope-divar-backend:latest}
+    container_name: homescope_divar_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_JSON: ${LOG_JSON:-true}
+      TZ: Asia/Tehran
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-homescope_divar}
+      POSTGRES_USER: ${POSTGRES_USER:-homescope}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homescope_dev_pg16}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-homescope}:${POSTGRES_PASSWORD:-homescope_dev_pg16}@db:5432/${POSTGRES_DB:-homescope_divar}
+      DATABASE_URL_SYNC: postgresql+psycopg://${POSTGRES_USER:-homescope}:${POSTGRES_PASSWORD:-homescope_dev_pg16}@db:5432/${POSTGRES_DB:-homescope_divar}
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+      API_KEY: ${API_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://127.0.0.1:8000","http://localhost:8000"]}
+      SCHEDULER_TICK_INTERVAL_SEC: ${SCHEDULER_TICK_INTERVAL_SEC:-20}
+      SCHEDULER_MIN_INTERVAL_MINUTES: ${SCHEDULER_MIN_INTERVAL_MINUTES:-10}
+      EXPORT_DIR: /app/exports
+    ports:
+      - "${API_BIND_HOST:-127.0.0.1}:${API_PORT:-8000}:8000"
+    volumes:
+      - ./exports:/app/exports
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

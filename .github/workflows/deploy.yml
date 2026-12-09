@@ -23,6 +23,9 @@ concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+env:
+  IMAGE_NAMESPACE: homescope
+
 jobs:
   test:
     name: Backend Tests & Compose Check
@@ -48,25 +51,114 @@ jobs:
       - name: Run backend test suite
         run: pytest tests/ --ignore=tests/unit/test_frontend_components.py -v
 
-      - name: Validate Docker Compose configuration
-        run: docker compose config --quiet
+      - name: Validate Docker Compose configurations
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.prod.yml config --quiet
 
-  deploy:
-    name: Deploy via SSH (Docker Compose)
+  build_and_push:
+    name: Build & Push Image to Private Registry
     runs-on: ubuntu-latest
     needs: test
     if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    outputs:
+      registry_host: ${{ steps.meta.outputs.registry_host }}
+      backend_image: ${{ steps.meta.outputs.backend_image }}
+      postgres_image: ${{ steps.meta.outputs.postgres_image }}
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate registry secrets & compute image tags
+        id: meta
+        env:
+          RAW_REGISTRY_HOST: ${{ secrets.REGISTRY_HOST }}
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+        run: |
+          missing=""
+          for var in RAW_REGISTRY_HOST REGISTRY_USERNAME REGISTRY_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              missing="$missing $var"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required registry secrets: REGISTRY_HOST / REGISTRY_USERNAME / REGISTRY_PASSWORD"
+            exit 1
+          fi
+
+          REGISTRY_HOST="${RAW_REGISTRY_HOST#https://}"
+          REGISTRY_HOST="${REGISTRY_HOST#http://}"
+          REGISTRY_HOST="${REGISTRY_HOST%/}"
+
+          SHORT_SHA="$(git rev-parse --short=12 HEAD)"
+          BACKEND_IMAGE="${REGISTRY_HOST}/${IMAGE_NAMESPACE}/backend:sha-${SHORT_SHA}"
+          BACKEND_IMAGE_LATEST="${REGISTRY_HOST}/${IMAGE_NAMESPACE}/backend:latest"
+          POSTGRES_IMAGE="${REGISTRY_HOST}/${IMAGE_NAMESPACE}/postgres:16-alpine"
+
+          echo "registry_host=${REGISTRY_HOST}" >> "$GITHUB_OUTPUT"
+          echo "backend_image=${BACKEND_IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "backend_image_latest=${BACKEND_IMAGE_LATEST}" >> "$GITHUB_OUTPUT"
+          echo "postgres_image=${POSTGRES_IMAGE}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to private registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ steps.meta.outputs.registry_host }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: Mirror postgres:16-alpine to private registry if missing
+        env:
+          POSTGRES_IMAGE: ${{ steps.meta.outputs.postgres_image }}
+        run: |
+          if ! docker manifest inspect "$POSTGRES_IMAGE" >/dev/null 2>&1; then
+            echo "==> Mirroring postgres:16-alpine to $POSTGRES_IMAGE"
+            docker pull postgres:16-alpine
+            docker tag postgres:16-alpine "$POSTGRES_IMAGE"
+            docker push "$POSTGRES_IMAGE"
+          else
+            echo "==> Postgres image already cached in registry: $POSTGRES_IMAGE"
+          fi
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/backend.Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.backend_image }}
+            ${{ steps.meta.outputs.backend_image_latest }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to VPS (Pull & Restart)
+    runs-on: ubuntu-latest
+    needs: [test, build_and_push]
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') && needs.build_and_push.result == 'success' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Validate deployment secrets
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_KEY: ${{ secrets.SSH_KEY }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          REGISTRY_HOST: ${{ secrets.REGISTRY_HOST }}
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
         run: |
           missing=""
-          for var in SSH_HOST SSH_USER SSH_KEY DEPLOY_PATH; do
+          for var in SSH_HOST SSH_USER SSH_KEY DEPLOY_PATH REGISTRY_HOST REGISTRY_USERNAME REGISTRY_PASSWORD; do
             if [ -z "${!var}" ]; then
               missing="$missing $var"
             fi
@@ -77,6 +169,22 @@ jobs:
             exit 1
           fi
 
+      - name: Render production docker-compose.yml
+        env:
+          BACKEND_IMAGE: ${{ needs.build_and_push.outputs.backend_image }}
+          POSTGRES_IMAGE: ${{ needs.build_and_push.outputs.postgres_image }}
+        run: |
+          python3 - << 'EOF'
+          import os, re
+          with open("docker-compose.prod.yml", "r", encoding="utf-8") as f:
+              content = f.read()
+          content = re.sub(r"\$\{BACKEND_IMAGE:-[^}]*\}", os.environ["BACKEND_IMAGE"], content)
+          content = re.sub(r"\$\{POSTGRES_IMAGE:-[^}]*\}", os.environ["POSTGRES_IMAGE"], content)
+          with open("docker-compose.rendered.yml", "w", encoding="utf-8") as f:
+              f.write(content)
+          EOF
+          docker compose -f docker-compose.rendered.yml config --quiet
+
       - name: Deploy to VPS over SSH
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
@@ -85,7 +193,9 @@ jobs:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-          DEPLOY_BRANCH: ${{ github.ref_name }}
+          REGISTRY_HOST: ${{ needs.build_and_push.outputs.registry_host }}
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
         run: |
           set -euo pipefail
 
@@ -103,34 +213,39 @@ jobs:
             ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" > "$KNOWN_HOSTS_FILE"
           fi
 
-          ssh -i "$KEY_FILE" \
-            -p "$SSH_PORT" \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$KNOWN_HOSTS_FILE" \
-            -o ConnectTimeout=15 \
-            "${SSH_USER}@${SSH_HOST}" \
-            bash -s -- "$DEPLOY_PATH" "$DEPLOY_BRANCH" << 'EOF'
+          run_ssh() {
+            ssh -i "$KEY_FILE" \
+              -p "$SSH_PORT" \
+              -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$KNOWN_HOSTS_FILE" \
+              -o ConnectTimeout=15 \
+              "${SSH_USER}@${SSH_HOST}" "$@"
+          }
+
+          echo "==> Uploading docker-compose.yml to $DEPLOY_PATH"
+          run_ssh "mkdir -p $(printf '%q' "$DEPLOY_PATH") && cat > $(printf '%q' "${DEPLOY_PATH}/docker-compose.yml")" < docker-compose.rendered.yml
+
+          echo "==> Logging into private registry on VPS ($REGISTRY_HOST)"
+          printf '%s\n' "$REGISTRY_PASSWORD" | run_ssh "docker login $(printf '%q' "$REGISTRY_HOST") -u $(printf '%q' "$REGISTRY_USERNAME") --password-stdin"
+
+          echo "==> Pulling images and restarting services"
+          run_ssh bash -s -- "$DEPLOY_PATH" << 'EOF'
           set -euo pipefail
 
           DEPLOY_PATH="$1"
-          DEPLOY_BRANCH="$2"
-
-          echo "==> Switching to deploy directory: $DEPLOY_PATH"
           cd "$DEPLOY_PATH"
 
           if [ ! -f ".env" ]; then
-            echo "ERROR: .env file not found in $DEPLOY_PATH. Create it from .env.example before deploying." >&2
+            echo "ERROR: .env file not found in $DEPLOY_PATH. Create it before deploying." >&2
             exit 1
           fi
 
-          echo "==> Fetching latest code from origin/$DEPLOY_BRANCH"
-          git fetch origin "$DEPLOY_BRANCH"
-          git checkout "$DEPLOY_BRANCH"
-          git reset --hard "origin/$DEPLOY_BRANCH"
+          echo "==> Pulling images from private registry"
+          docker compose pull
 
-          echo "==> Building and starting Docker Compose services"
-          docker compose up -d --build --remove-orphans
+          echo "==> Starting Docker Compose services"
+          docker compose up -d --remove-orphans
 
           echo "==> Waiting for backend container to become healthy"
           CONTAINER_ID="$(docker compose ps -q backend)"
