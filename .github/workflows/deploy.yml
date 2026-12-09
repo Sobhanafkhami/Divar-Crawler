@@ -61,10 +61,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: test
     if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
-    outputs:
-      registry_host: ${{ steps.meta.outputs.registry_host }}
-      backend_image: ${{ steps.meta.outputs.backend_image }}
-      postgres_image: ${{ steps.meta.outputs.postgres_image }}
 
     steps:
       - name: Checkout repository
@@ -171,15 +167,26 @@ jobs:
 
       - name: Render production docker-compose.yml
         env:
-          BACKEND_IMAGE: ${{ needs.build_and_push.outputs.backend_image }}
-          POSTGRES_IMAGE: ${{ needs.build_and_push.outputs.postgres_image }}
+          RAW_REGISTRY_HOST: ${{ secrets.REGISTRY_HOST }}
         run: |
+          REGISTRY_HOST="${RAW_REGISTRY_HOST#https://}"
+          REGISTRY_HOST="${REGISTRY_HOST#http://}"
+          REGISTRY_HOST="${REGISTRY_HOST%/}"
+
+          SHORT_SHA="$(git rev-parse --short=12 HEAD)"
+          export BACKEND_IMAGE="${REGISTRY_HOST}/${IMAGE_NAMESPACE}/backend:sha-${SHORT_SHA}"
+          export POSTGRES_IMAGE="${REGISTRY_HOST}/${IMAGE_NAMESPACE}/postgres:16-alpine"
+
           python3 - << 'EOF'
           import os, re
+          backend_img = os.environ["BACKEND_IMAGE"].strip()
+          postgres_img = os.environ["POSTGRES_IMAGE"].strip()
+          if not backend_img or not postgres_img:
+              raise SystemExit("Rendered image references must not be empty.")
           with open("docker-compose.prod.yml", "r", encoding="utf-8") as f:
               content = f.read()
-          content = re.sub(r"\$\{BACKEND_IMAGE:-[^}]*\}", os.environ["BACKEND_IMAGE"], content)
-          content = re.sub(r"\$\{POSTGRES_IMAGE:-[^}]*\}", os.environ["POSTGRES_IMAGE"], content)
+          content = re.sub(r"\$\{BACKEND_IMAGE:-[^}]*\}", backend_img, content)
+          content = re.sub(r"\$\{POSTGRES_IMAGE:-[^}]*\}", postgres_img, content)
           with open("docker-compose.rendered.yml", "w", encoding="utf-8") as f:
               f.write(content)
           EOF
@@ -193,11 +200,15 @@ jobs:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-          REGISTRY_HOST: ${{ needs.build_and_push.outputs.registry_host }}
+          RAW_REGISTRY_HOST: ${{ secrets.REGISTRY_HOST }}
           REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
           REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
         run: |
           set -euo pipefail
+
+          REGISTRY_HOST="${RAW_REGISTRY_HOST#https://}"
+          REGISTRY_HOST="${REGISTRY_HOST#http://}"
+          REGISTRY_HOST="${REGISTRY_HOST%/}"
 
           SSH_PORT="${SSH_PORT:-22}"
           KEY_FILE="$(mktemp)"
