@@ -158,3 +158,22 @@ python scripts/audit_divar.py --robots-only
 # Run live E2E verification against running FastAPI + PostgreSQL 16
 python scripts/verify_e2e.py --base-url http://127.0.0.1:8000
 ```
+
+---
+
+## Standalone Windows Desktop App (`.exe`) & GitHub Releases
+
+The repository includes [`.github/workflows/build-windows-exe.yml`](.github/workflows/build-windows-exe.yml), which automatically packages the Flet desktop frontend into a standalone Windows x64 executable (`HomeScopeAI-windows-x64.exe`) and publishes it directly to **GitHub Releases**:
+
+- **Automatic on `main` push:** Any push touching `frontend/**`, `scripts/run_frontend.py`, `scripts/build_windows_exe.py`, `requirements-frontend.txt`, or `pyproject.toml` builds and updates the rolling **`latest`** GitHub Release.
+- **Versioned Releases:** Pushing a Git tag matching `v*` (e.g. `git tag v0.2.0 && git push origin v0.2.0`) or triggering **Actions → Build & Release Windows Desktop (.exe) → Run workflow** publishes a permanent versioned release.
+- **Zero-config end-user setup:** Users download `HomeScopeAI-windows-x64.exe` from the repository's **Releases** page, double-click it, and click the **Settings (gear)** icon in the sidebar (or place a `.env` next to the `.exe`) to configure `API_BASE_URL` and `API_KEY`.
+- *(Optional)* Set a non-secret GitHub Actions repository variable `DEFAULT_API_BASE_URL` (under **Settings → Secrets and variables → Actions → Variables**) to pre-fill your backend URL in released binaries (never store `API_KEY` in binaries).
+
+To build the `.exe` locally on Windows:
+
+```powershell
+pip install -r requirements-frontend.txt
+python scripts/build_windows_exe.py
+# Output: dist/release/HomeScopeAI-windows-x64.exe + .sha256
+```

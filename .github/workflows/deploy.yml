@@ -6,6 +6,10 @@ on:
       - main
     paths-ignore:
       - "frontend/**"
+      - "scripts/run_frontend.py"
+      - "scripts/build_windows_exe.py"
+      - "requirements-frontend.txt"
+      - ".github/workflows/build-windows-exe.yml"
       - "docs/**"
       - "README.md"
   workflow_dispatch:

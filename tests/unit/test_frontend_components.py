@@ -537,3 +537,84 @@ def test_crawler_config_and_live_monitor_scheduler_ui() -> None:
         }
     )
     assert mon.schedule_card_host.content is not None
+
+
+def test_client_config_persistence_and_windows_build_helpers(tmp_path: Path, monkeypatch) -> None:
+    """Verify frozen/user .env persistence, live ApiClient reconfiguration, and EXE build helpers."""
+    import importlib.util
+
+    from frontend.app.components.sidebar import NavigationSidebar
+    from frontend.app.services.client_config import (
+        get_runtime_env_candidates,
+        save_frontend_settings,
+    )
+
+    monkeypatch.delenv("API_BASE_URL", raising=False)
+    monkeypatch.delenv("API_KEY", raising=False)
+    monkeypatch.delenv("EXPORT_DIR", raising=False)
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("# comment\nCUSTOM_FLAG=keep_me\n", encoding="utf-8")
+
+    saved = save_frontend_settings(
+        api_base_url="https://crawler.example.com/",
+        api_key="my-secret-key",
+        export_dir=str(tmp_path / "out dir"),
+        target_path=env_file,
+    )
+    assert saved == env_file
+    content = env_file.read_text(encoding="utf-8")
+    assert "CUSTOM_FLAG=keep_me" in content
+    assert "API_BASE_URL=https://crawler.example.com" in content
+    assert "API_KEY=my-secret-key" in content
+
+    client = ApiClient()
+    assert client.base_url == "https://crawler.example.com"
+    assert client.api_key == "my-secret-key"
+    client.configure(base_url="http://127.0.0.1:9000/", api_key="new-key")
+    assert client.base_url == "http://127.0.0.1:9000"
+    assert client.api_key == "new-key"
+
+    candidates = get_runtime_env_candidates(source_root=tmp_path)
+    assert candidates[0] == tmp_path.resolve() / ".env"
+
+    opened = {"count": 0}
+    sidebar = NavigationSidebar(
+        on_select=lambda _idx: None,
+        on_open_settings=lambda: opened.__setitem__("count", opened["count"] + 1),
+        backend_host="http://127.0.0.1:8000",
+    )
+    sidebar.set_backend_host("https://crawler.example.com/")
+    assert sidebar.backend_host == "crawler.example.com"
+
+    # Load scripts/build_windows_exe.py helpers (zero backend deps)
+    build_script = Path(__file__).resolve().parents[2] / "scripts" / "build_windows_exe.py"
+    spec = importlib.util.spec_from_file_location("build_windows_exe", build_script)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod.normalize_win_file_version("v1.2.3", 42) == "1.2.3.42"
+    assert mod.normalize_win_file_version("0.1.0", 7) == "0.1.0.7"
+    assert mod.read_pyproject_version()
+
+    fake_exe = tmp_path / "HomeScopeAI-windows-x64.exe"
+    fake_exe.write_bytes(b"MZ" + b"\x00" * (6 * 1024 * 1024))
+    mod.verify_windows_pe_binary(fake_exe)
+    digest = mod.compute_sha256(fake_exe)
+    sha_file = tmp_path / "HomeScopeAI-windows-x64.exe.sha256"
+    sha_file.write_text(f"{digest}  {fake_exe.name}\n", encoding="utf-8")
+
+    notes = mod.write_release_notes(
+        dist_dir=tmp_path,
+        canonical_exe=fake_exe,
+        sha_path=sha_file,
+        release_tag="v0.2.0",
+        product_version="0.2.0",
+        build_number=15,
+        commit_sha="abcdef1234",
+    )
+    notes_text = notes.read_text(encoding="utf-8")
+    assert "HomeScopeAI-windows-x64.exe" in notes_text
+    assert digest in notes_text
+    assert "v0.2.0" in notes_text

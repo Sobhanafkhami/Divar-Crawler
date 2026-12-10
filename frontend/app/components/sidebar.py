@@ -58,11 +58,13 @@ class NavigationSidebar:
         on_select: Callable[[int], None],
         on_retry_health: Callable[[], None] | None = None,
         on_toggle_collapse: Callable[[bool], None] | None = None,
+        on_open_settings: Callable[[], None] | None = None,
         backend_host: str = "127.0.0.1:8000",
     ) -> None:
         self.on_select = on_select
         self.on_retry_health = on_retry_health
         self.on_toggle_collapse = on_toggle_collapse
+        self.on_open_settings = on_open_settings
         self.backend_host = backend_host.replace("http://", "").replace("https://", "")
 
         self.active_index: int = 0
@@ -121,6 +123,10 @@ class NavigationSidebar:
     def set_divar_auth_status(self, authenticated: bool) -> None:
         self.divar_authenticated = bool(authenticated)
         self._rebuild_nav_items()
+
+    def set_backend_host(self, backend_url: str) -> None:
+        self.backend_host = (backend_url or "").replace("http://", "").replace("https://", "").rstrip("/")
+        self._rebuild_footer()
 
     def _handle_collapse_click(self, _e: ft.ControlEvent) -> None:
         new_val = not self.collapsed
@@ -367,6 +373,21 @@ class NavigationSidebar:
                 shape=ft.RoundedRectangleBorder(radius=6),
             ),
         )
+        settings_btn = ft.IconButton(
+            icon=ft.Icons.SETTINGS_OUTLINED,
+            icon_size=15,
+            icon_color=TEXT_SECONDARY,
+            tooltip="Server connection settings",
+            on_click=(lambda _e: self.on_open_settings()) if self.on_open_settings else None,
+            style=ft.ButtonStyle(
+                padding=ft.Padding.all(4),
+                shape=ft.RoundedRectangleBorder(radius=6),
+            ),
+        )
+
+        footer_actions: list[ft.Control] = [retry_btn]
+        if self.on_open_settings is not None:
+            footer_actions.insert(0, settings_btn)
 
         self._footer_host.content = ft.Container(
             bgcolor=BG_INPUT,
@@ -393,7 +414,7 @@ class NavigationSidebar:
                                     ),
                                 ],
                             ),
-                            retry_btn,
+                            ft.Row(spacing=2, tight=True, controls=footer_actions),
                         ],
                     ),
                     ft.Text(

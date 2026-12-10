@@ -7,6 +7,8 @@ from typing import Any, Optional
 
 import httpx
 
+from frontend.app.services.client_config import DEFAULT_API_BASE_URL
+
 
 class ApiClientError(Exception):
     """Raised when the FastAPI backend returns an error or is unreachable."""
@@ -21,9 +23,14 @@ class ApiClient:
         api_key: Optional[str] = None,
         timeout: float = 20.0,
     ) -> None:
-        self.base_url = (base_url or os.getenv("API_BASE_URL", "http://127.0.0.1:8000")).rstrip("/")
+        self.base_url = (base_url or os.getenv("API_BASE_URL") or DEFAULT_API_BASE_URL).rstrip("/")
         self.api_key = api_key if api_key is not None else os.getenv("API_KEY", "")
         self.timeout = timeout
+
+    def configure(self, *, base_url: str, api_key: str) -> None:
+        """Update target FastAPI URL and X-API-Key live without restarting the desktop app."""
+        self.base_url = (base_url or DEFAULT_API_BASE_URL).strip().rstrip("/")
+        self.api_key = (api_key or "").strip()
 
     def _headers(self) -> dict[str, str]:
         headers = {"Accept": "application/json"}
