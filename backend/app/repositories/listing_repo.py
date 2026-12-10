@@ -342,3 +342,71 @@ class ListingRepository:
         paged = stmt.offset((page - 1) * page_size).limit(page_size)
         rows = list((await session.execute(paged)).scalars().all())
         return rows, total
+
+    async def query_contact_queue_candidates(
+        self,
+        session: AsyncSession,
+        *,
+        source: str = "divar",
+        search: Optional[str] = None,
+        district: Optional[str] = None,
+        neighborhood: Optional[str] = None,
+        min_price: Optional[int] = None,
+        max_price: Optional[int] = None,
+        min_area: Optional[float] = None,
+        max_area: Optional[float] = None,
+        bedrooms: Optional[int] = None,
+        is_valid: Optional[bool] = None,
+        skip_unavailable: bool = True,
+        limit: int = 25,
+    ) -> tuple[list[Listing], int]:
+        """Return newest listings without a saved contact_phone matching optional filters."""
+        conditions = [
+            Listing.source == source,
+            (Listing.contact_phone.is_(None)) | (Listing.contact_phone == ""),
+        ]
+        if skip_unavailable:
+            conditions.append(
+                (Listing.contact_status.is_(None))
+                | (Listing.contact_status.notin_(["chat_only", "hidden", "not_found", "unavailable"]))
+            )
+        if search:
+            like = f"%{search.strip()}%"
+            conditions.append(
+                (Listing.title.ilike(like))
+                | (Listing.neighborhood.ilike(like))
+                | (Listing.listing_id.ilike(like))
+            )
+        if district:
+            conditions.append(Listing.district == district)
+        if neighborhood:
+            conditions.append(
+                (Listing.neighborhood == neighborhood)
+                | (Listing.neighborhood.ilike(f"%{neighborhood}%"))
+            )
+        if min_price is not None:
+            conditions.append(Listing.price_amount >= min_price)
+        if max_price is not None:
+            conditions.append(Listing.price_amount <= max_price)
+        if min_area is not None:
+            conditions.append(Listing.area_sqm >= min_area)
+        if max_area is not None:
+            conditions.append(Listing.area_sqm <= max_area)
+        if bedrooms is not None:
+            conditions.append(Listing.bedrooms == bedrooms)
+        if is_valid is not None:
+            conditions.append(Listing.is_valid.is_(is_valid))
+
+        where_clause = and_(*conditions)
+        total = int(
+            (await session.execute(select(func.count()).select_from(Listing).where(where_clause))).scalar_one()
+            or 0
+        )
+        stmt = (
+            select(Listing)
+            .where(where_clause)
+            .order_by(Listing.collected_at.desc(), Listing.id.desc())
+            .limit(max(1, int(limit)))
+        )
+        rows = list((await session.execute(stmt)).scalars().all())
+        return rows, total

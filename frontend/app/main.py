@@ -224,12 +224,16 @@ def build_shell(page: ft.Page, api: ApiClient | None = None) -> tuple[ft.Row, li
         sidebar.set_active(idx)
         content_host.content = pages[idx].root
 
-        # Manage live polling strictly while Screen 3 (Live Monitor) is open
+        # Manage live polling strictly while Screen 3 (Live Monitor) or Screen 7 (Divar Account Queue) is open
         monitor_page: LiveMonitoringPage = pages[2]  # type: ignore[assignment]
         if idx == 2:
             monitor_page.start_polling()
         else:
             monitor_page.stop_polling()
+
+        account_page: DivarAccountPage = pages[6]  # type: ignore[assignment]
+        if idx != 6:
+            account_page.stop_queue_polling()
 
         if page is not None:
             page.run_task(pages[idx].refresh)

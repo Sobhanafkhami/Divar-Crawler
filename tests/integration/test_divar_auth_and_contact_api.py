@@ -15,6 +15,7 @@ import pytest_asyncio
 
 from backend.app.core.config import get_settings
 from backend.app.crawler.divar_auth_client import DivarAuthContactClient
+from backend.app.crawler.scheduler.contact_queue import ContactQueueManager
 from backend.app.crawler.scheduler.worker import CrawlerWorkerManager
 from backend.app.database.session import get_db
 from backend.app.main import create_app
@@ -86,8 +87,16 @@ async def contact_api_harness(test_db_factory):
 
     app = create_app()
     worker = CrawlerWorkerManager(test_db_factory, divar_auth_service=auth_service)
+    queue_mgr = ContactQueueManager(test_db_factory, divar_auth_service=auth_service)
+
+    async def _fast_sleep(_seconds: float) -> bool:
+        return queue_mgr._stop_requested
+
+    queue_mgr._cooperative_sleep = _fast_sleep  # type: ignore[method-assign]
+
     app.state.divar_auth_service = auth_service
     app.state.worker_manager = worker
+    app.state.contact_queue_manager = queue_mgr
 
     async def override_get_db():
         async with test_db_factory() as session:
@@ -106,6 +115,7 @@ async def contact_api_harness(test_db_factory):
     ) as client:
         yield client, worker, calls, mode, fresh_jwt
 
+    await queue_mgr.shutdown()
     await worker.shutdown()
 
 
@@ -300,3 +310,135 @@ async def test_crawl_contact_collection_halts_cleanly_on_429(contact_api_harness
     r_job = await client.get(f"/api/v1/crawler/jobs/{job_id}")
     events = [log["event"] for log in r_job.json()["logs"]]
     assert "contact_fetch_halted" in events
+
+
+@pytest.mark.asyncio
+async def test_contact_queue_all_unfetched_filtered_and_rate_limit_halt(contact_api_harness) -> None:
+    client, worker, calls, mode, fresh_jwt = contact_api_harness
+
+    # Populate 12 listings WITHOUT phone numbers first
+    r_crawl = await client.post(
+        "/api/v1/crawler/start",
+        json={
+            "adapter": "divar_fixture",
+            "limit": 12,
+            "max_pages": 5,
+            "request_delay_sec": 2.5,
+            "mode": "initial",
+            "fixture_dir": str(V1_DIR),
+            "collect_phone_numbers": False,
+        },
+    )
+    assert r_crawl.status_code == 202
+    await worker.wait_for_current(timeout=15.0)
+
+    # Validation guardrails: >25 cap or <4.0s delay rejected
+    r_bad_cap = await client.post(
+        "/api/v1/divar-auth/queue/start",
+        json={"mode": "all_unfetched", "max_items": 50, "delay_sec": 15.0},
+    )
+    assert r_bad_cap.status_code == 422
+
+    r_bad_delay = await client.post(
+        "/api/v1/divar-auth/queue/start",
+        json={"mode": "all_unfetched", "max_items": 5, "delay_sec": 1.0},
+    )
+    assert r_bad_delay.status_code == 422
+
+    # Starting while unauthenticated must fail with 401
+    r_unauth = await client.post(
+        "/api/v1/divar-auth/queue/start",
+        json={"mode": "all_unfetched", "max_items": 3, "delay_sec": 15.0},
+    )
+    assert r_unauth.status_code == 401
+
+    # Sign in via token import
+    r_login = await client.post("/api/v1/divar-auth/token", json={"token_input": fresh_jwt})
+    assert r_login.status_code == 200
+
+    # 1. Preview & run 'filtered' mode (district='منطقه 1', min_area=120)
+    r_prev_f = await client.post(
+        "/api/v1/divar-auth/queue/preview",
+        json={
+            "mode": "filtered",
+            "max_items": 10,
+            "delay_sec": 8.0,
+            "district": "منطقه 1",
+            "min_area": 120.0,
+        },
+    )
+    assert r_prev_f.status_code == 200
+    prev_f = r_prev_f.json()
+    assert prev_f["matched_total"] >= 1
+    assert prev_f["effective_queue_size"] == prev_f["matched_total"]
+
+    r_start_f = await client.post(
+        "/api/v1/divar-auth/queue/start",
+        json={
+            "mode": "filtered",
+            "max_items": 10,
+            "delay_sec": 8.0,
+            "district": "منطقه 1",
+            "min_area": 120.0,
+        },
+    )
+    assert r_start_f.status_code == 202
+
+    # Wait briefly for fast mocked background queue to finish
+    import asyncio
+    for _ in range(40):
+        st = (await client.get("/api/v1/divar-auth/queue/status")).json()
+        if not st["is_running"]:
+            break
+        await asyncio.sleep(0.05)
+
+    assert st["status"] == "completed"
+    assert st["fetched"] == prev_f["matched_total"]
+    fetched_after_filtered = len(calls)
+    assert fetched_after_filtered == prev_f["matched_total"]
+
+    # 2. Preview & run 'all_unfetched' mode with max_items=3 (skips already-fetched listings!)
+    r_prev_all = await client.post(
+        "/api/v1/divar-auth/queue/preview",
+        json={"mode": "all_unfetched", "max_items": 3, "delay_sec": 15.0},
+    )
+    assert r_prev_all.status_code == 200
+    assert r_prev_all.json()["matched_total"] == 12 - fetched_after_filtered
+    assert r_prev_all.json()["effective_queue_size"] == 3
+
+    r_start_all = await client.post(
+        "/api/v1/divar-auth/queue/start",
+        json={"mode": "all_unfetched", "max_items": 3, "delay_sec": 15.0},
+    )
+    assert r_start_all.status_code == 202
+
+    for _ in range(40):
+        st2 = (await client.get("/api/v1/divar-auth/queue/status")).json()
+        if not st2["is_running"]:
+            break
+        await asyncio.sleep(0.05)
+
+    assert st2["status"] == "completed"
+    assert st2["processed"] == 3
+    assert st2["fetched"] == 3
+    assert len(calls) == fetched_after_filtered + 3
+
+    # 3. Queue halts immediately on 429 rate limit
+    mode["rate_limit_after"] = len(calls) + 1
+    r_start_429 = await client.post(
+        "/api/v1/divar-auth/queue/start",
+        json={"mode": "all_unfetched", "max_items": 5, "delay_sec": 15.0},
+    )
+    assert r_start_429.status_code == 202
+
+    for _ in range(40):
+        st3 = (await client.get("/api/v1/divar-auth/queue/status")).json()
+        if not st3["is_running"]:
+            break
+        await asyncio.sleep(0.05)
+
+    assert st3["status"] == "stopped_restricted"
+    assert st3["fetched"] == 1
+    assert st3["errors"] == 1
+    assert st3["processed"] == 2
+

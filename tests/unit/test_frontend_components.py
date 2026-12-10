@@ -182,6 +182,61 @@ def test_all_six_screens_instantiate_and_render_mock_data() -> None:
     account_page.quota_limit_field.value = "20"
     assert account_page._validate_quota_field() == 20
 
+    # Verify Contact Queue UI controls (both All Unfetched and Filtered modes)
+    assert account_page.queue_filters_panel.visible is False
+    assert account_page.validate_queue_form() is True
+    q_all = account_page.build_queue_payload()
+    assert q_all["mode"] == "all_unfetched"
+    assert q_all["max_items"] == 10
+    assert q_all["delay_sec"] == 15.0
+
+    account_page.queue_mode_dd.value = "filtered"
+    account_page._on_queue_mode_change()
+    assert account_page.queue_filters_panel.visible is True
+    account_page.queue_district_dd.value = "منطقه 1"
+    account_page.queue_min_area_field.value = "100"
+    q_filt = account_page.build_queue_payload()
+    assert q_filt["mode"] == "filtered"
+    assert q_filt["district"] == "منطقه 1"
+    assert q_filt["min_area"] == 100.0
+
+    account_page.queue_max_items_field.value = "99"
+    assert account_page.validate_queue_form() is False
+    account_page.queue_max_items_field.value = "10"
+    account_page.queue_delay_field.value = "2.0"
+    assert account_page.validate_queue_form() is False
+    account_page.queue_delay_field.value = "15.0"
+    assert account_page.validate_queue_form() is True
+
+    account_page.apply_queue_status(
+        {
+            "is_running": True,
+            "status": "running",
+            "queued_total": 10,
+            "processed": 4,
+            "fetched": 3,
+            "unavailable": 1,
+            "errors": 0,
+            "progress_percent": 40.0,
+            "current_listing_id": "fixTok04",
+            "delay_sec": 15.0,
+            "daily_fetches_used": 7,
+            "daily_quota_limit": 20,
+            "daily_quota_remaining": 13,
+            "recent_events": [
+                {
+                    "timestamp": "2026-12-10T14:00:00Z",
+                    "level": "INFO",
+                    "event": "contact_fetched",
+                    "message": "Fetched phone 09120000001",
+                }
+            ],
+        }
+    )
+    assert account_page.queue_start_btn.disabled is True
+    assert account_page.queue_pause_btn.disabled is False
+    assert account_page.queue_stop_btn.disabled is False
+
     # Also test listing inspection modal builder with dummy page
     from frontend.app.components.listing_detail_dialog import open_listing_detail_dialog
 

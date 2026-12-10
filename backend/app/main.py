@@ -15,6 +15,7 @@ from backend.app.core.config import get_settings
 from backend.app.core.exceptions import register_exception_handlers
 from backend.app.core.logging import configure_logging, get_logger
 from backend.app.crawler.scheduler.auto_scheduler import CrawlerAutoScheduler
+from backend.app.crawler.scheduler.contact_queue import ContactQueueManager
 from backend.app.crawler.scheduler.worker import CrawlerWorkerManager
 from backend.app.database.session import dispose_engine, get_db, get_session_factory, init_engine
 from backend.app.services.divar_auth_service import DivarAuthService
@@ -24,7 +25,7 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize logging, DB pool, worker manager, and 24/7 auto-scheduler."""
+    """Initialize logging, DB pool, worker manager, contact queue, and 24/7 auto-scheduler."""
     configure_logging()
     init_engine()
     settings = get_settings()
@@ -34,6 +35,12 @@ async def lifespan(app: FastAPI):
         app.state.worker_manager = CrawlerWorkerManager(
             get_session_factory(),
             divar_auth_service=app.state.divar_auth_service,
+        )
+    if getattr(app.state, "contact_queue_manager", None) is None:
+        app.state.contact_queue_manager = ContactQueueManager(
+            get_session_factory(),
+            divar_auth_service=app.state.divar_auth_service,
+            settings=settings,
         )
     if getattr(app.state, "auto_scheduler", None) is None:
         app.state.auto_scheduler = CrawlerAutoScheduler(
@@ -47,6 +54,9 @@ async def lifespan(app: FastAPI):
     scheduler: CrawlerAutoScheduler | None = getattr(app.state, "auto_scheduler", None)
     if scheduler is not None:
         await scheduler.stop()
+    contact_queue: ContactQueueManager | None = getattr(app.state, "contact_queue_manager", None)
+    if contact_queue is not None:
+        await contact_queue.shutdown()
     worker: CrawlerWorkerManager | None = getattr(app.state, "worker_manager", None)
     if worker is not None:
         await worker.shutdown()

@@ -155,6 +155,24 @@ class ApiClient:
     async def logout_divar(self) -> dict[str, Any]:
         return await self._request("POST", "/api/v1/divar-auth/logout")
 
+    async def preview_contact_queue(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", "/api/v1/divar-auth/queue/preview", json_body=payload)
+
+    async def start_contact_queue(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", "/api/v1/divar-auth/queue/start", json_body=payload)
+
+    async def pause_contact_queue(self) -> dict[str, Any]:
+        return await self._request("POST", "/api/v1/divar-auth/queue/pause")
+
+    async def resume_contact_queue(self) -> dict[str, Any]:
+        return await self._request("POST", "/api/v1/divar-auth/queue/resume")
+
+    async def stop_contact_queue(self) -> dict[str, Any]:
+        return await self._request("POST", "/api/v1/divar-auth/queue/stop")
+
+    async def get_contact_queue_status(self) -> dict[str, Any]:
+        return await self._request("GET", "/api/v1/divar-auth/queue/status")
+
     async def get_data_quality(
         self, quality_flag: Optional[str] = None, page: int = 1, page_size: int = 50
     ) -> dict[str, Any]:

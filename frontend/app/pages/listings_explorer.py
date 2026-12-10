@@ -193,6 +193,11 @@ class ListingsExplorerPage:
 
         self.total_badge = ft.Container()
         self.loading_indicator = build_loading_indicator("Loading listings...", visible=False)
+        self.phone_queue_btn = secondary_button(
+            "Phone Queue",
+            icon=ft.Icons.CALL_ROUNDED,
+            on_click=self._on_open_phone_queue,
+        )
         self.refresh_btn = secondary_button(
             "Refresh",
             icon=ft.Icons.REFRESH_ROUNDED,
@@ -250,7 +255,7 @@ class ListingsExplorerPage:
             title="Listings Explorer",
             subtitle="Search, filter, and inspect normalized Tehran residential apartment records",
             badge=self.total_badge,
-            actions=[self.loading_indicator, self.refresh_btn],
+            actions=[self.loading_indicator, self.phone_queue_btn, self.refresh_btn],
         )
 
         filter_card = build_section_card(
@@ -622,6 +627,10 @@ class ListingsExplorerPage:
 
     async def _on_refresh_click(self, _e: ft.ControlEvent) -> None:
         await self.refresh()
+
+    def _on_open_phone_queue(self, _e: ft.ControlEvent) -> None:
+        if self.state.on_navigate:
+            self.state.on_navigate(6)
 
     async def _on_filter_click(self, _e: ft.ControlEvent) -> None:
         if not self._validate_filters():

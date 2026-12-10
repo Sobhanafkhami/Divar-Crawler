@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import flet as ft
@@ -17,6 +18,8 @@ from frontend.app.components.ui_kit import (
     primary_button,
     secondary_button,
     set_button_loading,
+    styled_checkbox,
+    styled_dropdown,
     styled_text_field,
 )
 from frontend.app.services.api_client import ApiClient, ApiClientError
@@ -156,6 +159,175 @@ class DivarAccountPage:
             on_click=self._on_save_quota_click,
         )
 
+        # Contact Phone Lookup Queue (All Unfetched OR Filtered — strictly capped & rate-limited)
+        self._queue_polling = False
+        self._queue_status_data: dict[str, Any] = {}
+        self.queue_status_badge_host = ft.Container()
+        self.queue_mode_dd = styled_dropdown(
+            label="Queue Selection Mode",
+            value="all_unfetched",
+            options=[
+                ft.dropdown.Option(
+                    key="all_unfetched",
+                    text="All Collected Unfetched Listings (Safe Slow Batch)",
+                ),
+                ft.dropdown.Option(
+                    key="filtered",
+                    text="Filtered Listings (Target Specific Criteria)",
+                ),
+            ],
+            col={"xs": 12, "md": 5},
+            on_select=self._on_queue_mode_change,
+        )
+        self.queue_max_items_field = styled_text_field(
+            label="Max Listings / Run (1 – 25)",
+            value="10",
+            helper="Hard cap per run (also bounded by remaining daily quota)",
+            col={"xs": 6, "md": 3},
+            keyboard_type=ft.KeyboardType.NUMBER,
+        )
+        self.queue_delay_field = styled_text_field(
+            label="Delay Between Lookups (4 – 120 s)",
+            value="15.0",
+            helper="Slower spacing helps protect your Divar account",
+            col={"xs": 6, "md": 4},
+            keyboard_type=ft.KeyboardType.NUMBER,
+        )
+        self.queue_skip_unavail_cb = styled_checkbox(
+            label="Skip listings previously marked chat-only, hidden, or 404",
+            value=True,
+        )
+
+        # Queue filter controls (visible when mode == "filtered")
+        self.queue_search_field = styled_text_field(
+            label="Search Title / ID / Neighborhood",
+            hint_text="e.g. نیاوران",
+            col={"xs": 12, "md": 4},
+        )
+        self.queue_district_dd = styled_dropdown(
+            label="District",
+            value="",
+            options=[ft.dropdown.Option(key="", text="All Districts")]
+            + [ft.dropdown.Option(key=f"منطقه {d}", text=f"منطقه {d}") for d in range(1, 23)],
+            col={"xs": 6, "md": 4},
+        )
+        self.queue_neighborhood_field = styled_text_field(
+            label="Neighborhood",
+            hint_text="Persian name",
+            col={"xs": 6, "md": 4},
+        )
+        self.queue_min_price_field = styled_text_field(
+            label="Min Price (Toman)",
+            col={"xs": 6, "md": 3},
+            keyboard_type=ft.KeyboardType.NUMBER,
+        )
+        self.queue_max_price_field = styled_text_field(
+            label="Max Price (Toman)",
+            col={"xs": 6, "md": 3},
+            keyboard_type=ft.KeyboardType.NUMBER,
+        )
+        self.queue_min_area_field = styled_text_field(
+            label="Min Area (m²)",
+            col={"xs": 6, "md": 2},
+            keyboard_type=ft.KeyboardType.NUMBER,
+        )
+        self.queue_max_area_field = styled_text_field(
+            label="Max Area (m²)",
+            col={"xs": 6, "md": 2},
+            keyboard_type=ft.KeyboardType.NUMBER,
+        )
+        self.queue_bedrooms_field = styled_text_field(
+            label="Beds",
+            col={"xs": 6, "md": 2},
+            keyboard_type=ft.KeyboardType.NUMBER,
+        )
+        self.queue_validity_dd = styled_dropdown(
+            label="Record Validity",
+            value="true",
+            options=[
+                ft.dropdown.Option(key="", text="All Records"),
+                ft.dropdown.Option(key="true", text="Valid Only"),
+                ft.dropdown.Option(key="false", text="Flagged Only"),
+            ],
+            col={"xs": 12, "md": 4},
+        )
+        self.queue_filters_panel = ft.Container(
+            visible=False,
+            bgcolor=BG_ELEVATED,
+            border=ft.Border.all(1, BORDER_SUBTLE),
+            border_radius=ft.BorderRadius.all(RADIUS_MD),
+            padding=ft.Padding.all(12),
+            content=ft.Column(
+                spacing=10,
+                controls=[
+                    ft.Text(
+                        "FILTERED QUEUE CRITERIA",
+                        size=11,
+                        weight=ft.FontWeight.W_600,
+                        color=TEXT_MUTED,
+                    ),
+                    ft.ResponsiveRow(
+                        spacing=10,
+                        run_spacing=10,
+                        controls=[
+                            self.queue_search_field,
+                            self.queue_district_dd,
+                            self.queue_neighborhood_field,
+                            self.queue_min_price_field,
+                            self.queue_max_price_field,
+                            self.queue_min_area_field,
+                            self.queue_max_area_field,
+                            self.queue_bedrooms_field,
+                            self.queue_validity_dd,
+                        ],
+                    ),
+                ],
+            ),
+        )
+
+        self.queue_preview_btn = secondary_button(
+            "Preview Queue",
+            icon=ft.Icons.PREVIEW_OUTLINED,
+            on_click=self._on_queue_preview_click,
+        )
+        self.queue_start_btn = primary_button(
+            "Start Phone Queue",
+            icon=ft.Icons.PLAY_ARROW_ROUNDED,
+            on_click=self._on_queue_start_click,
+        )
+        self.queue_pause_btn = secondary_button(
+            "Pause",
+            icon=ft.Icons.PAUSE_ROUNDED,
+            on_click=self._on_queue_pause_resume_click,
+            disabled=True,
+        )
+        self.queue_stop_btn = danger_button(
+            "Stop",
+            icon=ft.Icons.STOP_ROUNDED,
+            on_click=self._on_queue_stop_click,
+            disabled=True,
+        )
+
+        self.queue_summary_text = ft.Text(
+            "Select All Unfetched or Filtered mode, preview matched listings, then start the capped queue.",
+            size=12,
+            color=TEXT_SECONDARY,
+        )
+        self.queue_progress = ft.ProgressBar(
+            value=0.0,
+            color=ACCENT_PRIMARY,
+            bgcolor=BG_INPUT,
+            height=7,
+            border_radius=ft.BorderRadius.all(RADIUS_PILL),
+        )
+        self.queue_counters_text = ft.Text(
+            "0 / 0 processed · 0 fetched · 0 unavailable · 0 errors",
+            size=12,
+            font_family=FONT_MONO,
+            color=TEXT_PRIMARY,
+        )
+        self.queue_events_list = ft.Column(spacing=4, scroll=ft.ScrollMode.AUTO, height=130)
+
         self.root = self._build()
 
     @staticmethod
@@ -190,6 +362,22 @@ class DivarAccountPage:
     def _apply_quota_preset(self, val: int) -> None:
         self.quota_limit_field.value = str(val)
         self.quota_limit_field.error = None
+        if self.page is not None:
+            self.page.update()
+
+    def _apply_queue_delay_preset(self, seconds: float) -> None:
+        self.queue_delay_field.value = f"{seconds:.1f}"
+        self.queue_delay_field.error = None
+        if self.page is not None:
+            self.page.update()
+
+    def _on_queue_mode_change(self, _e: ft.ControlEvent | None = None) -> None:
+        is_filtered = (self.queue_mode_dd.value or "all_unfetched") == "filtered"
+        self.queue_filters_panel.visible = is_filtered
+        if not is_filtered and (self.queue_delay_field.value or "").strip() in {"", "5.0", "8.0"}:
+            self.queue_delay_field.value = "15.0"
+        elif is_filtered and (self.queue_delay_field.value or "").strip() == "15.0":
+            self.queue_delay_field.value = "8.0"
         if self.page is not None:
             self.page.update()
 
@@ -359,6 +547,74 @@ class DivarAccountPage:
             ),
         )
 
+        self.queue_status_badge_host.content = build_tag_chip("QUEUE IDLE", color=TEXT_MUTED)
+        queue_delay_presets = ft.Row(
+            wrap=True,
+            spacing=8,
+            run_spacing=6,
+            controls=[
+                self._preset_chip(
+                    f"{int(sec)}s delay",
+                    lambda _e, s=sec: self._apply_queue_delay_preset(s),
+                )
+                for sec in (8.0, 15.0, 30.0, 60.0)
+            ],
+        )
+
+        queue_card = build_section_card(
+            title="Contact Phone Lookup Queue (Stored Listings — Capped)",
+            subtitle="Queue already-collected listings sequentially with polite spacing (All Unfetched or Filtered; capped <= 25/run & daily quota)",
+            header_right=self.queue_status_badge_host,
+            content=ft.Column(
+                spacing=12,
+                controls=[
+                    ft.ResponsiveRow(
+                        spacing=12,
+                        run_spacing=12,
+                        controls=[
+                            self.queue_mode_dd,
+                            self.queue_max_items_field,
+                            self.queue_delay_field,
+                        ],
+                    ),
+                    ft.Row(
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        wrap=True,
+                        spacing=10,
+                        controls=[self.queue_skip_unavail_cb, queue_delay_presets],
+                    ),
+                    self.queue_filters_panel,
+                    ft.Row(
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        wrap=True,
+                        spacing=10,
+                        controls=[
+                            ft.Row(spacing=8, tight=True, controls=[self.queue_preview_btn, self.queue_start_btn]),
+                            ft.Row(spacing=8, tight=True, controls=[self.queue_pause_btn, self.queue_stop_btn]),
+                        ],
+                    ),
+                    ft.Container(
+                        bgcolor=BG_ELEVATED,
+                        border=ft.Border.all(1, BORDER_SUBTLE),
+                        border_radius=ft.BorderRadius.all(RADIUS_MD),
+                        padding=ft.Padding.all(12),
+                        content=ft.Column(
+                            spacing=6,
+                            controls=[
+                                self.queue_counters_text,
+                                self.queue_progress,
+                                self.queue_summary_text,
+                                ft.Divider(height=1, color=BORDER_SUBTLE),
+                                self.queue_events_list,
+                            ],
+                        ),
+                    ),
+                ],
+            ),
+        )
+
         return ft.Column(
             expand=True,
             scroll=ft.ScrollMode.AUTO,
@@ -367,6 +623,7 @@ class DivarAccountPage:
                 header,
                 safety_banner,
                 session_card,
+                queue_card,
                 token_card,
                 otp_card,
                 quota_card,
@@ -431,6 +688,13 @@ class DivarAccountPage:
             data = await self.api.get_divar_auth_status()
             self.state.backend_online = True
             self.apply_session(data)
+            try:
+                q_status = await self.api.get_contact_queue_status()
+                self.apply_queue_status(q_status)
+                if q_status.get("is_running"):
+                    self.start_queue_polling()
+            except ApiClientError:
+                pass
         except ApiClientError as exc:
             show_toast(self.page, str(exc), is_error=True)
         finally:
@@ -438,6 +702,291 @@ class DivarAccountPage:
             set_button_loading(self.refresh_btn, False, "Refresh")
             if self.page is not None:
                 self.page.update()
+
+    def build_queue_payload(self) -> dict[str, Any]:
+        """Build validated ContactQueueRequest payload from UI controls."""
+        def _to_int(txt: str | None) -> int | None:
+            raw = (txt or "").strip()
+            if not raw:
+                return None
+            return int(raw)
+
+        def _to_float(txt: str | None) -> float | None:
+            raw = (txt or "").strip()
+            if not raw:
+                return None
+            return float(raw)
+
+        mode = self.queue_mode_dd.value or "all_unfetched"
+        try:
+            max_items = max(1, min(25, int((self.queue_max_items_field.value or "10").strip())))
+        except ValueError:
+            max_items = 10
+        try:
+            delay_sec = max(4.0, min(120.0, float((self.queue_delay_field.value or "15.0").strip())))
+        except ValueError:
+            delay_sec = 15.0
+
+        payload: dict[str, Any] = {
+            "mode": mode,
+            "max_items": max_items,
+            "delay_sec": delay_sec,
+            "skip_unavailable": bool(self.queue_skip_unavail_cb.value),
+        }
+        if mode == "filtered":
+            val_choice = (self.queue_validity_dd.value or "").strip()
+            is_valid = True if val_choice == "true" else (False if val_choice == "false" else None)
+            payload.update(
+                {
+                    "search": (self.queue_search_field.value or "").strip() or None,
+                    "district": (self.queue_district_dd.value or "").strip() or None,
+                    "neighborhood": (self.queue_neighborhood_field.value or "").strip() or None,
+                    "min_price": _to_int(self.queue_min_price_field.value),
+                    "max_price": _to_int(self.queue_max_price_field.value),
+                    "min_area": _to_float(self.queue_min_area_field.value),
+                    "max_area": _to_float(self.queue_max_area_field.value),
+                    "bedrooms": _to_int(self.queue_bedrooms_field.value),
+                    "is_valid": is_valid,
+                }
+            )
+        return payload
+
+    def validate_queue_form(self) -> bool:
+        valid = True
+        self.queue_max_items_field.error = None
+        self.queue_delay_field.error = None
+
+        try:
+            mc = int((self.queue_max_items_field.value or "").strip())
+            if not (1 <= mc <= 25):
+                self.queue_max_items_field.error = "1 to 25"
+                valid = False
+        except ValueError:
+            self.queue_max_items_field.error = "Integer (1–25)"
+            valid = False
+
+        try:
+            ds = float((self.queue_delay_field.value or "").strip())
+            if not (4.0 <= ds <= 120.0):
+                self.queue_delay_field.error = "4.0 to 120.0s"
+                valid = False
+        except ValueError:
+            self.queue_delay_field.error = "Number (4–120)"
+            valid = False
+
+        if (self.queue_mode_dd.value or "all_unfetched") == "filtered":
+            for fld in (self.queue_min_price_field, self.queue_max_price_field, self.queue_bedrooms_field):
+                fld.error = None
+                raw = (fld.value or "").strip()
+                if raw:
+                    try:
+                        if int(raw) < 0:
+                            fld.error = ">= 0"
+                            valid = False
+                    except ValueError:
+                        fld.error = "Invalid integer"
+                        valid = False
+            for fld in (self.queue_min_area_field, self.queue_max_area_field):
+                fld.error = None
+                raw = (fld.value or "").strip()
+                if raw:
+                    try:
+                        if float(raw) < 0:
+                            fld.error = ">= 0"
+                            valid = False
+                    except ValueError:
+                        fld.error = "Invalid number"
+                        valid = False
+
+        if not valid and self.page is not None:
+            self.page.update()
+        return valid
+
+    def apply_queue_status(self, data: dict[str, Any]) -> None:
+        self._queue_status_data = dict(data or {})
+        is_running = bool(data.get("is_running", False))
+        st = str(data.get("status") or "idle").lower()
+        queued = int(data.get("queued_total", 0) or 0)
+        processed = int(data.get("processed", 0) or 0)
+        fetched = int(data.get("fetched", 0) or 0)
+        unavailable = int(data.get("unavailable", 0) or 0)
+        errors = int(data.get("errors", 0) or 0)
+        pct = float(data.get("progress_percent", 0.0) or 0.0)
+
+        color_map = {
+            "running": ACCENT_CYAN,
+            "paused": COLOR_WARNING,
+            "stopping": COLOR_WARNING,
+            "completed": COLOR_SUCCESS,
+            "stopped": TEXT_SECONDARY,
+            "stopped_restricted": COLOR_ERROR,
+            "failed": COLOR_ERROR,
+        }
+        self.queue_status_badge_host.content = build_tag_chip(
+            f"QUEUE {st.upper()}",
+            color=color_map.get(st, TEXT_MUTED),
+        )
+        self.queue_start_btn.disabled = is_running
+        self.queue_pause_btn.disabled = not is_running
+        self.queue_pause_btn.content = "Resume" if st == "paused" else "Pause"
+        self.queue_pause_btn.icon = ft.Icons.PLAY_ARROW_ROUNDED if st == "paused" else ft.Icons.PAUSE_ROUNDED
+        self.queue_stop_btn.disabled = not is_running
+
+        self.queue_progress.value = min(1.0, max(0.0, pct / 100.0))
+        self.queue_counters_text.value = (
+            f"{processed} / {queued} processed · {fetched} fetched · "
+            f"{unavailable} unavailable · {errors} errors  ({pct:.0f}%)"
+        )
+        cur_lid = data.get("current_listing_id")
+        stop_reason = data.get("stop_reason")
+        if is_running and cur_lid:
+            self.queue_summary_text.value = (
+                f"Processing listing {cur_lid} (delay {float(data.get('delay_sec', 15.0)):.1f}s) · "
+                f"Daily quota left: {data.get('daily_quota_remaining', '?')}/{data.get('daily_quota_limit', '?')}"
+            )
+        elif stop_reason:
+            self.queue_summary_text.value = str(stop_reason)
+
+        events = data.get("recent_events") or []
+        controls: list[ft.Control] = []
+        for ev in events[:25]:
+            lvl = str(ev.get("level") or "INFO").upper()
+            col = COLOR_ERROR if lvl == "ERROR" else (COLOR_WARNING if lvl == "WARNING" else TEXT_SECONDARY)
+            ts = format_timestamp(ev.get("timestamp"), fallback="")
+            msg = str(ev.get("message") or "")
+            controls.append(
+                ft.Text(f"[{ts}] {lvl}: {msg}", size=11, font_family=FONT_MONO, color=col, selectable=True)
+            )
+        self.queue_events_list.controls = controls or [
+            ft.Text("No queue activity yet.", size=11, color=TEXT_MUTED)
+        ]
+
+        # Keep top quota bar in sync
+        if "daily_fetches_used" in data and "daily_quota_limit" in data:
+            used = int(data["daily_fetches_used"])
+            limit = max(1, int(data["daily_quota_limit"]))
+            rem = max(0, int(data.get("daily_quota_remaining", limit - used)))
+            self.state.divar_quota_used = used
+            self.state.divar_quota_limit = limit
+            self.state.divar_quota_remaining = rem
+            self.quota_summary_text.value = f"{used} / {limit} used today ({rem} remaining)"
+            self.quota_progress.value = min(1.0, used / limit)
+
+    def start_queue_polling(self) -> None:
+        if self._queue_polling or self.page is None:
+            return
+        self._queue_polling = True
+        self.page.run_task(self._poll_queue_loop)
+
+    def stop_queue_polling(self) -> None:
+        self._queue_polling = False
+
+    async def _poll_queue_loop(self) -> None:
+        while self._queue_polling:
+            try:
+                q_status = await self.api.get_contact_queue_status()
+                self.apply_queue_status(q_status)
+                if self.page is not None:
+                    self.page.update()
+                if not q_status.get("is_running"):
+                    self._queue_polling = False
+                    # Refresh session status once queue finishes
+                    try:
+                        sess = await self.api.get_divar_auth_status()
+                        self.apply_session(sess)
+                        if self.page is not None:
+                            self.page.update()
+                    except ApiClientError:
+                        pass
+                    break
+            except ApiClientError:
+                self._queue_polling = False
+                break
+            await asyncio.sleep(2.0)
+
+    async def _on_queue_preview_click(self, _e: ft.ControlEvent) -> None:
+        if not self.validate_queue_form():
+            show_toast(self.page, "Fix highlighted queue settings first.", is_error=True)
+            return
+        set_button_loading(self.queue_preview_btn, True, "Preview Queue", "Checking...")
+        if self.page is not None:
+            self.page.update()
+        try:
+            res = await self.api.preview_contact_queue(self.build_queue_payload())
+            matched = int(res.get("matched_total", 0))
+            eff = int(res.get("effective_queue_size", 0))
+            rem = int(res.get("daily_quota_remaining", 0))
+            est = float(res.get("estimated_duration_sec", 0.0))
+            self.queue_summary_text.value = (
+                f"Preview ({res.get('mode')}): {matched:,} unfetched listing(s) matched · "
+                f"will queue {eff} (capped by max_items & {rem} daily quota left) · est. ~{est:.0f}s."
+            )
+            samples = res.get("sample_listings") or []
+            if samples:
+                self.queue_events_list.controls = [
+                    ft.Text(
+                        f"• {s.get('listing_id')} — {s.get('neighborhood') or s.get('district') or 'Tehran'} — {s.get('title') or ''}",
+                        size=11,
+                        font_family=FONT_MONO,
+                        color=TEXT_SECONDARY,
+                    )
+                    for s in samples
+                ]
+            show_toast(self.page, f"Queue preview ready: {eff} of {matched} listing(s) eligible.")
+        except ApiClientError as exc:
+            show_toast(self.page, str(exc), is_error=True)
+        finally:
+            set_button_loading(self.queue_preview_btn, False, "Preview Queue")
+            if self.page is not None:
+                self.page.update()
+
+    async def _on_queue_start_click(self, _e: ft.ControlEvent) -> None:
+        if not self.validate_queue_form():
+            show_toast(self.page, "Fix highlighted queue settings before starting.", is_error=True)
+            return
+        set_button_loading(self.queue_start_btn, True, "Start Phone Queue", "Starting...")
+        if self.page is not None:
+            self.page.update()
+        try:
+            res = await self.api.start_contact_queue(self.build_queue_payload())
+            self.apply_queue_status(res)
+            self.start_queue_polling()
+            show_toast(
+                self.page,
+                f"Started contact queue for {res.get('queued_total', 0)} listing(s).",
+            )
+        except ApiClientError as exc:
+            show_toast(self.page, str(exc), is_error=True)
+        finally:
+            set_button_loading(self.queue_start_btn, False, "Start Phone Queue")
+            if self.page is not None:
+                self.page.update()
+
+    async def _on_queue_pause_resume_click(self, _e: ft.ControlEvent) -> None:
+        st = str(self._queue_status_data.get("status") or "").lower()
+        try:
+            if st == "paused":
+                resp = await self.api.resume_contact_queue()
+            else:
+                resp = await self.api.pause_contact_queue()
+            show_toast(self.page, resp.get("message") or "Updated queue state.")
+            q_status = await self.api.get_contact_queue_status()
+            self.apply_queue_status(q_status)
+        except ApiClientError as exc:
+            show_toast(self.page, str(exc), is_error=True)
+        if self.page is not None:
+            self.page.update()
+
+    async def _on_queue_stop_click(self, _e: ft.ControlEvent) -> None:
+        try:
+            resp = await self.api.stop_contact_queue()
+            show_toast(self.page, resp.get("message") or "Stopping queue...")
+            q_status = await self.api.get_contact_queue_status()
+            self.apply_queue_status(q_status)
+        except ApiClientError as exc:
+            show_toast(self.page, str(exc), is_error=True)
+        if self.page is not None:
+            self.page.update()
 
     async def _on_refresh_click(self, _e: ft.ControlEvent) -> None:
         await self.refresh()
