@@ -8,7 +8,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 
-from backend.app.services.export_service import ML_LEAKAGE_COLUMNS
+from backend.app.services.export_service import ML_LEAKAGE_COLUMNS, sanitize_export_text
 
 V1_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "divar_ssr"
 
@@ -132,3 +132,11 @@ async def test_export_all_formats_and_ml_anti_leakage(api_client) -> None:
     cleaned_headers = next(csv.reader(io.StringIO(r_cleaned_nlp.content.decode("utf-8-sig"))))
     assert cleaned_headers.count("description") == 1
     assert cleaned_headers.count("normalized_description") == 1
+
+
+def test_sanitize_export_text_strips_invisible_unicode_noise() -> None:
+    dirty = "سعادت\u200c\u200cآباد\u200f\u200b\u00a0متراژ\u2028خوب\ufeff"
+    cleaned = sanitize_export_text(dirty)
+    assert cleaned == "سعادت\u200cآباد متراژ\nخوب"
+    for bad in ("\u200f", "\u200b", "\u00a0", "\u2028", "\ufeff"):
+        assert bad not in cleaned

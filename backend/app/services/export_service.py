@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import re
+import unicodedata
 from datetime import datetime
 from typing import Any, Optional
 
@@ -16,6 +18,26 @@ from backend.app.core.exceptions import DomainError
 from backend.app.crawler.pipelines.quality import BLOCKING_FLAGS
 from backend.app.models.listing import Listing
 from backend.app.repositories.listing_repo import ListingRepository
+
+# Invisible/confusable control chars that break CSV viewers and trigger Unicode warnings
+# (preserves valid Persian ZWNJ U+200C while removing bidi overrides, ZWSP, BOM, soft hyphens, C0 controls)
+_INVISIBLE_NOISE_RE = re.compile(
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u200b\u200d\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]"
+)
+_UNICODE_SPACES_RE = re.compile(r"[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]")
+_UNICODE_LINE_SEP_RE = re.compile(r"[\u2028\u2029]")
+
+
+def sanitize_export_text(text: str) -> str:
+    """Clean invisible bidi/control characters and exotic whitespace from exported string fields."""
+    if not text:
+        return text
+    cleaned = unicodedata.normalize("NFC", text)
+    cleaned = _INVISIBLE_NOISE_RE.sub("", cleaned)
+    cleaned = _UNICODE_SPACES_RE.sub(" ", cleaned)
+    cleaned = _UNICODE_LINE_SEP_RE.sub("\n", cleaned)
+    cleaned = re.sub(r"\u200c+", "\u200c", cleaned)
+    return cleaned
 
 ML_READY_COLUMNS = [
     "listing_id",
@@ -260,8 +282,10 @@ class ExportService:
                 val = getattr(item, col)
                 if isinstance(val, datetime):
                     val = val.isoformat()
+                elif isinstance(val, str):
+                    val = sanitize_export_text(val)
                 elif for_tabular and isinstance(val, (list, dict)):
-                    val = json.dumps(val, ensure_ascii=False)
+                    val = sanitize_export_text(json.dumps(val, ensure_ascii=False))
                 rec[col] = val
             records.append(rec)
         return cols, records
