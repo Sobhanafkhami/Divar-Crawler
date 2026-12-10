@@ -34,6 +34,7 @@ async def preview_export(
     quality_flag: Optional[str] = Query(default=None),
     include_raw: bool = Query(default=False),
     include_contacts: bool = Query(default=False),
+    include_description: bool = Query(default=False),
     exclude_outliers: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -52,6 +53,7 @@ async def preview_export(
         quality_flag=quality_flag,
         include_raw=include_raw,
         include_contacts=include_contacts,
+        include_description=include_description,
         exclude_outliers=exclude_outliers,
     )
 
@@ -71,6 +73,7 @@ async def export_dataset(
     quality_flag: Optional[str] = Query(default=None),
     include_raw: bool = Query(default=False),
     include_contacts: bool = Query(default=False),
+    include_description: bool = Query(default=False),
     exclude_outliers: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
@@ -91,6 +94,7 @@ async def export_dataset(
         quality_flag=quality_flag,
         include_raw=include_raw,
         include_contacts=include_contacts,
+        include_description=include_description,
         exclude_outliers=exclude_outliers,
     )
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")

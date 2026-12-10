@@ -128,6 +128,11 @@ class DatasetExportPage:
             value=False,
             disabled=True,
         )
+        self.include_description_cb = styled_checkbox(
+            label="Include listing description & normalized text (for NLP)",
+            value=False,
+            on_change=self._on_description_option_change,
+        )
         self.exclude_outliers_cb = styled_checkbox(
             label="Exclude flagged statistical outliers",
             value=False,
@@ -237,12 +242,21 @@ class DatasetExportPage:
     def _refresh_policy_banner(self) -> None:
         tier = self.tier_dd.value or "ml_ready"
         if tier == "ml_ready":
+            if self.include_description_cb.value:
+                msg = (
+                    "ML-Ready + NLP mode active: includes PII-sanitized description and normalized_description "
+                    "for NLP feature extraction alongside price_amount (target), while strictly omitting "
+                    "price_per_sqm, price_per_sqm_raw, price_raw, raw_payload, and seller contacts."
+                )
+            else:
+                msg = (
+                    "ML-Ready exports designate price_amount (Toman) as target and strictly omit "
+                    "price_per_sqm, price_per_sqm_raw, price_raw, raw_payload, and raw description "
+                    "(enable the NLP description checkbox below to include sanitized text)."
+                )
             self.policy_banner_host.content = build_callout_banner(
                 title="ML Anti-Leakage Policy Enforced",
-                message=(
-                    "ML-Ready exports designate price_amount (Toman) as target and strictly omit "
-                    "price_per_sqm, price_per_sqm_raw, price_raw, raw_payload, and raw description."
-                ),
+                message=msg,
                 variant="success",
                 icon=ft.Icons.SHIELD_OUTLINED,
             )
@@ -288,6 +302,11 @@ class DatasetExportPage:
         if self.page is not None:
             self.page.update()
 
+    def _on_description_option_change(self, _e: ft.ControlEvent) -> None:
+        self._refresh_policy_banner()
+        if self.page is not None:
+            self.page.update()
+
     def _on_reset_filters(self, _e: ft.ControlEvent) -> None:
         self.district_dd.value = ""
         self.property_type_dd.value = "apartment"
@@ -302,6 +321,8 @@ class DatasetExportPage:
         self.max_price_field.value = ""
         self.max_price_field.error = None
         self.exclude_outliers_cb.value = False
+        self.include_description_cb.value = False
+        self._refresh_policy_banner()
         if self.page is not None:
             self.page.update()
 
@@ -346,6 +367,7 @@ class DatasetExportPage:
                         wrap=True,
                         spacing=24,
                         controls=[
+                            self.include_description_cb,
                             self.include_raw_cb,
                             self.include_contacts_cb,
                             self.exclude_outliers_cb,
@@ -487,6 +509,7 @@ class DatasetExportPage:
             "max_price": to_int(self.max_price_field.value),
             "include_raw": bool(self.include_raw_cb.value),
             "include_contacts": bool(self.include_contacts_cb.value),
+            "include_description": bool(self.include_description_cb.value),
             "exclude_outliers": bool(self.exclude_outliers_cb.value),
         }
 
@@ -512,6 +535,8 @@ class DatasetExportPage:
         for col_name in cols:
             if tier == "ml_ready" and col_name == "price_amount":
                 chips.append(build_tag_chip("price_amount (TARGET)", color=COLOR_SUCCESS, mono=True))
+            elif col_name in {"description", "normalized_description"}:
+                chips.append(build_tag_chip(f"{col_name} (NLP)", color=ACCENT_CYAN, mono=True))
             else:
                 chips.append(build_tag_chip(col_name, color=TEXT_SECONDARY, mono=True))
         self.columns_chip_wrap.controls = chips

@@ -11,7 +11,7 @@
     - `price_raw`
     - `price_currency`, `price_unit`, `price_type`
     - `raw_payload`
-    - `description` (retains `description_length` as a non-leaking text metadata feature)
+    - `description` and `normalized_description` by default (retains `description_length`; pass `include_description=true` / `--include-description` to opt-in to PII-sanitized `description` and `normalized_description` for NLP models while still strictly blocking price leakage columns)
     - `duplicate_of_listing_id`
 - **Included ML-Ready Features:**
   - `listing_id`, `source`, `published_at`, `collected_at`

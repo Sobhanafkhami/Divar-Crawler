@@ -65,6 +65,11 @@ CONTACT_EXPORT_COLUMNS = [
     "contact_fetched_at",
 ]
 
+DESCRIPTION_EXPORT_COLUMNS = [
+    "description",
+    "normalized_description",
+]
+
 CLEANED_NORMALIZED_COLUMNS = [
     "listing_id",
     "source",
@@ -199,15 +204,37 @@ class ExportService:
         return val
 
     def _columns_for_tier(
-        self, dataset_type: str, include_raw: bool, include_contacts: bool = False
+        self,
+        dataset_type: str,
+        include_raw: bool,
+        include_contacts: bool = False,
+        include_description: bool = False,
     ) -> list[str]:
         if dataset_type == "ml_ready":
-            return list(ML_READY_COLUMNS)
+            cols = list(ML_READY_COLUMNS)
+            if include_description:
+                insert_at = (
+                    cols.index("description_length")
+                    if "description_length" in cols
+                    else len(cols) - 1
+                )
+                for offset, col_name in enumerate(DESCRIPTION_EXPORT_COLUMNS):
+                    cols.insert(insert_at + offset, col_name)
+            return cols
+
         cols = list(CLEANED_NORMALIZED_COLUMNS)
+        if include_description:
+            for col_name in DESCRIPTION_EXPORT_COLUMNS:
+                if col_name not in cols:
+                    cols.append(col_name)
         if include_contacts:
-            cols.extend(CONTACT_EXPORT_COLUMNS)
+            for col_name in CONTACT_EXPORT_COLUMNS:
+                if col_name not in cols:
+                    cols.append(col_name)
         if dataset_type == "raw" or include_raw:
-            cols.extend(RAW_EXTRA_COLUMNS)
+            for col_name in RAW_EXTRA_COLUMNS:
+                if col_name not in cols:
+                    cols.append(col_name)
         return cols
 
     def _rows_to_records(
@@ -217,10 +244,14 @@ class ExportService:
         dataset_type: str,
         include_raw: bool,
         include_contacts: bool = False,
+        include_description: bool = False,
         for_tabular: bool,
     ) -> tuple[list[str], list[dict[str, Any]]]:
         cols = self._columns_for_tier(
-            dataset_type, include_raw, include_contacts=include_contacts
+            dataset_type,
+            include_raw,
+            include_contacts=include_contacts,
+            include_description=include_description,
         )
         records: list[dict[str, Any]] = []
         for item in listings:
@@ -243,6 +274,7 @@ class ExportService:
         dataset_type: str = "ml_ready",
         include_raw: bool = False,
         include_contacts: bool = False,
+        include_description: bool = False,
         exclude_outliers: bool = False,
         **filters: Any,
     ) -> dict[str, Any]:
@@ -258,14 +290,24 @@ class ExportService:
             dataset_type=dataset_type,
             include_raw=include_raw and dataset_type != "ml_ready",
             include_contacts=include_contacts and dataset_type != "ml_ready",
+            include_description=include_description,
             for_tabular=False,
+        )
+        excluded_leakage = (
+            [
+                c
+                for c in ML_LEAKAGE_COLUMNS
+                if not (include_description and c in DESCRIPTION_EXPORT_COLUMNS)
+            ]
+            if dataset_type == "ml_ready"
+            else []
         )
         return {
             "dataset_type": dataset_type,
             "format": format,
             "row_count": len(listings),
             "columns": cols,
-            "excluded_leakage_columns": list(ML_LEAKAGE_COLUMNS) if dataset_type == "ml_ready" else [],
+            "excluded_leakage_columns": excluded_leakage,
             "sample_rows": records,
         }
 
@@ -277,6 +319,7 @@ class ExportService:
         dataset_type: str = "cleaned",
         include_raw: bool = False,
         include_contacts: bool = False,
+        include_description: bool = False,
         exclude_outliers: bool = False,
         **filters: Any,
     ) -> tuple[bytes, str, int]:
@@ -295,6 +338,7 @@ class ExportService:
             dataset_type=dataset_type,
             include_raw=effective_include_raw,
             include_contacts=effective_include_contacts,
+            include_description=include_description,
             for_tabular=(format != "json"),
         )
 

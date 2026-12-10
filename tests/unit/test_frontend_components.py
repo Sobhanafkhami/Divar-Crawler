@@ -154,6 +154,11 @@ def test_all_six_screens_instantiate_and_render_mock_data() -> None:
     assert export_params["dataset_type"] == "ml_ready"
     assert export_params["format"] == "parquet"
     assert export_params["include_contacts"] is False
+    assert export_params["include_description"] is False
+    assert export_page.include_description_cb.disabled is not True
+    export_page.include_description_cb.value = True
+    assert export_page._collect_params()["include_description"] is True
+    export_page.include_description_cb.value = False
 
     account_page: DivarAccountPage = pages[6]
     account_page.apply_session(

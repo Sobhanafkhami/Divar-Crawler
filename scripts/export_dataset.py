@@ -31,6 +31,8 @@ async def run_export(args: argparse.Namespace) -> None:
                 district=args.district,
                 min_quality_score=args.min_quality,
                 include_raw=args.include_raw,
+                include_contacts=args.include_contacts,
+                include_description=args.include_description,
                 exclude_outliers=args.exclude_outliers,
             )
         out_path = Path(args.out)
@@ -48,6 +50,12 @@ def main() -> int:
     parser.add_argument("--district", default=None)
     parser.add_argument("--min-quality", type=float, default=None)
     parser.add_argument("--include-raw", action="store_true")
+    parser.add_argument("--include-contacts", action="store_true")
+    parser.add_argument(
+        "--include-description",
+        action="store_true",
+        help="Include PII-sanitized description and normalized_description columns for NLP models",
+    )
     parser.add_argument("--exclude-outliers", action="store_true")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()

@@ -91,3 +91,44 @@ async def test_export_all_formats_and_ml_anti_leakage(api_client) -> None:
     assert r_empty.status_code == 200
     empty_table = pq.read_table(io.BytesIO(r_empty.content))
     assert empty_table.num_rows == 0
+
+    # 6. Opt-in NLP description export on ml_ready, cleaned, and raw (PII-sanitized, no price leakage, no dup columns)
+    r_nlp_prev = await client.get(
+        "/api/v1/export/preview",
+        params={"dataset_type": "ml_ready", "format": "parquet", "include_description": True},
+    )
+    assert r_nlp_prev.status_code == 200
+    nlp_prev = r_nlp_prev.json()
+    assert "description" in nlp_prev["columns"]
+    assert "normalized_description" in nlp_prev["columns"]
+    assert nlp_prev["columns"][-1] == "price_amount"
+    assert "price_per_sqm" not in nlp_prev["columns"]
+    assert "price_raw" not in nlp_prev["columns"]
+    assert "contact_phone" not in nlp_prev["columns"]
+    assert "description" not in nlp_prev["excluded_leakage_columns"]
+    assert "price_per_sqm" in nlp_prev["excluded_leakage_columns"]
+
+    r_nlp_pq = await client.get(
+        "/api/v1/export",
+        params={"dataset_type": "ml_ready", "format": "parquet", "include_description": True},
+    )
+    assert r_nlp_pq.status_code == 200
+    nlp_df = pq.read_table(io.BytesIO(r_nlp_pq.content)).to_pandas()
+    assert "description" in nlp_df.columns
+    assert "normalized_description" in nlp_df.columns
+    assert nlp_df["description"].notna().any()
+    assert not any("09121234567" in str(val) for val in nlp_df["description"].dropna())
+
+    r_cleaned_nlp = await client.get(
+        "/api/v1/export",
+        params={
+            "dataset_type": "cleaned",
+            "format": "csv",
+            "include_description": True,
+            "include_raw": True,
+        },
+    )
+    assert r_cleaned_nlp.status_code == 200
+    cleaned_headers = next(csv.reader(io.StringIO(r_cleaned_nlp.content.decode("utf-8-sig"))))
+    assert cleaned_headers.count("description") == 1
+    assert cleaned_headers.count("normalized_description") == 1
