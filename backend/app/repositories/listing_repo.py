@@ -217,6 +217,28 @@ class ListingRepository:
         )
         return (await session.execute(stmt)).scalar_one_or_none()
 
+    async def update_contact_info(
+        self,
+        session: AsyncSession,
+        listing_id: str,
+        *,
+        source: str = "divar",
+        contact_phone: Optional[str],
+        contact_status: str,
+        fetched_at: datetime,
+    ) -> Optional[Listing]:
+        """Persist authenticated contact phone/status onto an existing listing."""
+        listing = await self.get_by_listing_id(session, listing_id, source=source)
+        if listing is None:
+            return None
+        if contact_phone:
+            listing.contact_phone = contact_phone
+        listing.contact_status = contact_status
+        listing.contact_fetched_at = fetched_at
+        await session.commit()
+        await session.refresh(listing)
+        return listing
+
     async def query_listings(
         self,
         session: AsyncSession,
@@ -235,6 +257,7 @@ class ListingRepository:
         date_from: Optional[datetime] = None,
         date_to: Optional[datetime] = None,
         is_valid: Optional[bool] = None,
+        has_phone: Optional[bool] = None,
         min_quality_score: Optional[float] = None,
         quality_flag: Optional[str] = None,
         page: int = 1,
@@ -249,6 +272,7 @@ class ListingRepository:
                 (Listing.title.ilike(like))
                 | (Listing.neighborhood.ilike(like))
                 | (Listing.listing_id.ilike(like))
+                | (Listing.contact_phone.ilike(like))
             )
         if district:
             conditions.append(Listing.district == district)
@@ -279,6 +303,11 @@ class ListingRepository:
             conditions.append(Listing.collected_at <= date_to)
         if is_valid is not None:
             conditions.append(Listing.is_valid.is_(is_valid))
+        if has_phone is True:
+            conditions.append(Listing.contact_phone.is_not(None))
+            conditions.append(Listing.contact_phone != "")
+        elif has_phone is False:
+            conditions.append((Listing.contact_phone.is_(None)) | (Listing.contact_phone == ""))
         if min_quality_score is not None:
             conditions.append(Listing.quality_score >= min_quality_score)
 

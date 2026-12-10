@@ -17,6 +17,11 @@ class AppState:
     backend_online: bool = False
     active_worker_state: str = "idle"
     sidebar_collapsed: bool = False
+    divar_authenticated: bool = False
+    divar_phone_masked: Optional[str] = None
+    divar_quota_used: int = 0
+    divar_quota_limit: int = 25
+    divar_quota_remaining: int = 25
     last_error: Optional[str] = None
     on_navigate: Optional[Callable[[int], None]] = None
     on_status_change: Optional[Callable[[], None]] = None

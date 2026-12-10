@@ -10,6 +10,7 @@ from frontend.app.pages.crawler_config import CrawlerConfigPage
 from frontend.app.pages.dashboard import DashboardPage
 from frontend.app.pages.data_quality import DataQualityPage
 from frontend.app.pages.dataset_export import DatasetExportPage
+from frontend.app.pages.divar_account import DivarAccountPage
 from frontend.app.pages.listings_explorer import ListingsExplorerPage
 from frontend.app.pages.live_monitoring import LiveMonitoringPage
 from frontend.app.services.api_client import ApiClient
@@ -36,7 +37,7 @@ def test_all_six_screens_instantiate_and_render_mock_data() -> None:
 
     layout, pages = build_shell(page=None, api=api)  # type: ignore[arg-type]
     assert layout is not None
-    assert len(pages) == 6
+    assert len(pages) == 7
 
     dash: DashboardPage = pages[0]
     dash.apply_statistics(
@@ -152,6 +153,29 @@ def test_all_six_screens_instantiate_and_render_mock_data() -> None:
     export_params = export_page._collect_params()
     assert export_params["dataset_type"] == "ml_ready"
     assert export_params["format"] == "parquet"
+    assert export_params["include_contacts"] is False
+
+    account_page: DivarAccountPage = pages[6]
+    account_page.apply_session(
+        {
+            "authenticated": True,
+            "status": "authenticated",
+            "auth_method": "token_import",
+            "phone_masked": "0912***6789",
+            "token_preview": "eyJhbGci...123456",
+            "daily_quota_limit": 20,
+            "daily_fetches_used": 4,
+            "daily_quota_remaining": 16,
+            "total_fetches": 12,
+        }
+    )
+    assert account_page.state.divar_authenticated is True
+    assert account_page.state.divar_quota_remaining == 16
+    assert account_page.logout_btn.disabled is False
+    account_page.quota_limit_field.value = "75"
+    assert account_page._validate_quota_field() is None
+    account_page.quota_limit_field.value = "20"
+    assert account_page._validate_quota_field() == 20
 
     # Also test listing inspection modal builder with dummy page
     from frontend.app.components.listing_detail_dialog import open_listing_detail_dialog
@@ -286,6 +310,22 @@ def test_crawler_config_validation_and_district_selection() -> None:
     cfg.max_pages_field.value = "4"
     assert cfg._validate_form() is True
 
+    # Contact phone collection validation when toggled on
+    cfg.collect_phones_switch.value = True
+    cfg.max_contacts_field.value = "99"
+    assert cfg._validate_form() is False
+    assert cfg.max_contacts_field.error is not None
+    cfg.max_contacts_field.value = "10"
+    cfg.contact_delay_field.value = "1.5"
+    assert cfg._validate_form() is False
+    assert cfg.contact_delay_field.error is not None
+    cfg.contact_delay_field.value = "5.0"
+    assert cfg._validate_form() is True
+    p_with_contacts = cfg.build_start_payload()
+    assert p_with_contacts["collect_phone_numbers"] is True
+    assert p_with_contacts["max_contact_fetches"] == 10
+    assert p_with_contacts["contact_delay_sec"] == 5.0
+
 
 def test_live_monitoring_log_filtering_and_jobs_table() -> None:
     api = ApiClient(base_url="http://127.0.0.1:8000")
@@ -369,11 +409,14 @@ def test_data_quality_card_click_filter_and_dataset_export_tiers() -> None:
 
     exp_page = DatasetExportPage(api, AppState())
     assert exp_page.include_raw_cb.disabled is True
+    assert exp_page.include_contacts_cb.disabled is True
     exp_page._select_tier("cleaned")
     assert exp_page.tier_dd.value == "cleaned"
     assert exp_page.include_raw_cb.disabled is False
+    assert exp_page.include_contacts_cb.disabled is False
     exp_page._select_tier("ml_ready")
     assert exp_page.include_raw_cb.disabled is True
+    assert exp_page.include_contacts_cb.disabled is True
 
     exp_page.min_quality_field.value = "1.5"
     assert exp_page._validate_inputs() is False

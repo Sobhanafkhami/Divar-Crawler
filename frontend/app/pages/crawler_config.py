@@ -144,6 +144,60 @@ class CrawlerConfigPage:
 
         self.district_count_holder = ft.Container()
         self.summary_text = ft.Text("", size=12, color=TEXT_SECONDARY, expand=True)
+
+        # Opt-in Limited Seller Contact Collection (uses authenticated Divar Account)
+        self.divar_auth_badge_holder = ft.Container()
+        self.collect_phones_switch = ft.Switch(
+            label="Collect Seller Phone Numbers (Opt-in, Capped)",
+            value=False,
+            active_color=TEXT_PRIMARY,
+            active_track_color=ACCENT_CYAN,
+            inactive_thumb_color=TEXT_SECONDARY,
+            inactive_track_color=BORDER_SUBTLE,
+            label_text_style=ft.TextStyle(
+                size=12,
+                weight=ft.FontWeight.W_600,
+                color=TEXT_PRIMARY,
+            ),
+            on_change=self._on_contact_toggle,
+        )
+        self.max_contacts_field = styled_text_field(
+            label="Max Phone Lookups / Job (1 – 25)",
+            value="10",
+            helper="Hard safety cap per job to protect your Divar account",
+            col={"xs": 12, "sm": 6, "md": 4},
+            keyboard_type=ft.KeyboardType.NUMBER,
+            on_change=self._on_config_changed,
+        )
+        self.contact_delay_field = styled_text_field(
+            label="Contact Lookup Delay (4.0 – 30.0 s)",
+            value="5.0",
+            helper="Minimum 4.0s pause between phone lookups",
+            col={"xs": 12, "sm": 6, "md": 4},
+            keyboard_type=ft.KeyboardType.NUMBER,
+            on_change=self._on_config_changed,
+        )
+        self.manage_divar_account_btn = secondary_button(
+            "Manage Divar Account",
+            icon=ft.Icons.PERSON_OUTLINE_ROUNDED,
+            on_click=self._on_open_divar_account,
+        )
+        self.contact_quota_hint = ft.Text(
+            "Sign in on Divar Account to collect up to 25 phone numbers per job.",
+            size=12,
+            color=TEXT_SECONDARY,
+            expand=True,
+        )
+        self.contact_options_panel = ft.Container(
+            visible=False,
+            content=ft.ResponsiveRow(
+                spacing=14,
+                run_spacing=12,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+                controls=[self.max_contacts_field, self.contact_delay_field],
+            ),
+        )
+
         self.reset_btn = secondary_button(
             "Reset Defaults",
             icon=ft.Icons.RESTART_ALT_ROUNDED,
@@ -304,9 +358,44 @@ class CrawlerConfigPage:
         delay = max(2.5, round(float(self.delay_slider.value or 6.0), 1))
         limit_str = (self.limit_field.value or "25").strip() or "25"
         pages_str = (self.max_pages_field.value or "3").strip() or "3"
+        contact_suffix = ""
+        if self.collect_phones_switch.value:
+            max_c = (self.max_contacts_field.value or "10").strip() or "10"
+            contact_suffix = f" · phones: max {max_c}"
         self.summary_text.value = (
-            f"{adapter} · {mode} · {scope} · up to {limit_str} listings / {pages_str} pages @ {delay:.1f}s delay"
+            f"{adapter} · {mode} · {scope} · up to {limit_str} listings / {pages_str} pages @ {delay:.1f}s delay{contact_suffix}"
         )
+
+    def _refresh_divar_auth_banner(self) -> None:
+        if self.state.divar_authenticated:
+            phone_lbl = self.state.divar_phone_masked or "Connected"
+            self.divar_auth_badge_holder.content = build_tag_chip(
+                f"DIVAR SIGNED IN · {self.state.divar_quota_remaining}/{self.state.divar_quota_limit} LEFT",
+                color=COLOR_SUCCESS,
+            )
+            self.contact_quota_hint.value = (
+                f"Account {phone_lbl} connected · {self.state.divar_quota_remaining} of "
+                f"{self.state.divar_quota_limit} daily phone lookups remaining."
+            )
+        else:
+            self.divar_auth_badge_holder.content = build_tag_chip(
+                "DIVAR NOT SIGNED IN",
+                color=TEXT_MUTED,
+            )
+            self.contact_quota_hint.value = (
+                "Sign in on the Divar Account screen first to enable limited phone number collection."
+            )
+        self.contact_options_panel.visible = bool(self.collect_phones_switch.value)
+
+    def _on_contact_toggle(self, _e: ft.ControlEvent) -> None:
+        self.contact_options_panel.visible = bool(self.collect_phones_switch.value)
+        self._refresh_summary()
+        if self.page is not None:
+            self.page.update()
+
+    def _on_open_divar_account(self, _e: ft.ControlEvent) -> None:
+        if self.state.on_navigate:
+            self.state.on_navigate(6)
 
     def _refresh_schedule_badge(self) -> None:
         enabled = bool(self.schedule_enabled_switch.value)
@@ -365,6 +454,8 @@ class CrawlerConfigPage:
     def _on_config_changed(self, _e: ft.ControlEvent) -> None:
         self.limit_field.error = None
         self.max_pages_field.error = None
+        self.max_contacts_field.error = None
+        self.contact_delay_field.error = None
         self._refresh_summary()
         if self.page is not None:
             self.page.update()
@@ -387,10 +478,16 @@ class CrawlerConfigPage:
         self.max_pages_field.value = "3"
         self.max_pages_field.error = None
         self.delay_slider.value = 6.0
+        self.collect_phones_switch.value = False
+        self.max_contacts_field.value = "10"
+        self.max_contacts_field.error = None
+        self.contact_delay_field.value = "5.0"
+        self.contact_delay_field.error = None
         for cb in self.district_checks.values():
             cb.value = False
         self._refresh_delay_display()
         self._refresh_district_styles()
+        self._refresh_divar_auth_banner()
         self._refresh_summary()
         if self.page is not None:
             self.page.update()
@@ -404,8 +501,9 @@ class CrawlerConfigPage:
         policy_banner = build_callout_banner(
             title="Compliance Guardrails Active",
             message=(
-                "Strictly respects robots.txt, enforces >= 2.5s request delay, never bypasses "
-                "CAPTCHA/auth, omits seller phone endpoints, and halts automatically on HTTP 403/429."
+                "Strictly respects robots.txt, enforces >= 2.5s crawl delay (>= 4.0s for opt-in "
+                "authenticated contact lookups capped at <= 25/job), never bypasses CAPTCHA/auth, "
+                "and halts immediately on HTTP 401/403/429."
             ),
             variant="info",
             icon=ft.Icons.VERIFIED_USER_OUTLINED,
@@ -502,6 +600,41 @@ class CrawlerConfigPage:
                 spacing=8,
                 run_spacing=8,
                 controls=district_tiles,
+            ),
+        )
+
+        self._refresh_divar_auth_banner()
+        contact_card = build_section_card(
+            title="Seller Phone Collection (Divar Account — Limited)",
+            subtitle="Optional strictly capped phone extraction using your signed-in Divar account",
+            header_right=ft.Row(
+                spacing=10,
+                tight=True,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[self.divar_auth_badge_holder, self.collect_phones_switch],
+            ),
+            content=ft.Column(
+                spacing=12,
+                controls=[
+                    ft.Row(
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        spacing=12,
+                        controls=[
+                            ft.Row(
+                                spacing=8,
+                                expand=True,
+                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                                controls=[
+                                    ft.Icon(ft.Icons.CALL_OUTLINED, size=16, color=ACCENT_CYAN),
+                                    self.contact_quota_hint,
+                                ],
+                            ),
+                            self.manage_divar_account_btn,
+                        ],
+                    ),
+                    self.contact_options_panel,
+                ],
             ),
         )
 
@@ -602,6 +735,7 @@ class CrawlerConfigPage:
                 policy_banner,
                 form_card,
                 district_card,
+                contact_card,
                 action_bar,
                 scheduler_card,
             ],
@@ -631,6 +765,29 @@ class CrawlerConfigPage:
         except ValueError:
             self.max_pages_field.error = "Enter a valid integer (1–20)"
             valid = False
+
+        self.max_contacts_field.error = None
+        self.contact_delay_field.error = None
+        if self.collect_phones_switch.value:
+            raw_mc = (self.max_contacts_field.value or "").strip()
+            try:
+                mc = int(raw_mc)
+                if not (1 <= mc <= 25):
+                    self.max_contacts_field.error = "Must be between 1 and 25"
+                    valid = False
+            except ValueError:
+                self.max_contacts_field.error = "Enter a valid integer (1–25)"
+                valid = False
+
+            raw_cd = (self.contact_delay_field.value or "").strip()
+            try:
+                cd = float(raw_cd)
+                if not (4.0 <= cd <= 30.0):
+                    self.contact_delay_field.error = "Must be between 4.0 and 30.0s"
+                    valid = False
+            except ValueError:
+                self.contact_delay_field.error = "Enter a valid number (4.0–30.0)"
+                valid = False
 
         if not valid and self.page is not None:
             self.page.update()
@@ -687,6 +844,14 @@ class CrawlerConfigPage:
         except ValueError:
             max_pages = 3
         delay = max(2.5, round(float(self.delay_slider.value or 3.5), 1))
+        try:
+            max_contacts = max(1, min(25, int(self.max_contacts_field.value or 10)))
+        except ValueError:
+            max_contacts = 10
+        try:
+            contact_delay = max(4.0, min(30.0, round(float(self.contact_delay_field.value or 5.0), 1)))
+        except ValueError:
+            contact_delay = 5.0
 
         return {
             "adapter": self.adapter_dd.value or "divar_public_ssr",
@@ -698,6 +863,9 @@ class CrawlerConfigPage:
             "max_pages": max_pages,
             "request_delay_sec": delay,
             "mode": self.mode_dd.value or "incremental",
+            "collect_phone_numbers": bool(self.collect_phones_switch.value),
+            "max_contact_fetches": max_contacts,
+            "contact_delay_sec": contact_delay,
         }
 
     def build_schedule_payload(self) -> dict[str, Any]:
@@ -736,6 +904,11 @@ class CrawlerConfigPage:
         self.max_pages_field.error = None
         delay = max(2.5, min(30.0, float(cfg.get("request_delay_sec") or 6.0)))
         self.delay_slider.value = delay
+        self.collect_phones_switch.value = bool(cfg.get("collect_phone_numbers", False))
+        self.max_contacts_field.value = str(cfg.get("max_contact_fetches") or 10)
+        self.max_contacts_field.error = None
+        self.contact_delay_field.value = str(cfg.get("contact_delay_sec") or 5.0)
+        self.contact_delay_field.error = None
 
         selected_districts = {int(d) for d in (cfg.get("districts") or [])}
         for d, cb in self.district_checks.items():
@@ -743,6 +916,7 @@ class CrawlerConfigPage:
 
         self._refresh_delay_display()
         self._refresh_district_styles()
+        self._refresh_divar_auth_banner()
         self._refresh_summary()
 
     def apply_schedule(
@@ -860,6 +1034,16 @@ class CrawlerConfigPage:
         await self._execute_start(payload)
 
     async def refresh(self) -> None:
+        try:
+            auth = await self.api.get_divar_auth_status()
+            self.state.divar_authenticated = bool(auth.get("authenticated", False))
+            self.state.divar_phone_masked = auth.get("phone_masked")
+            self.state.divar_quota_used = int(auth.get("daily_fetches_used", 0) or 0)
+            self.state.divar_quota_limit = int(auth.get("daily_quota_limit", 25) or 25)
+            self.state.divar_quota_remaining = int(auth.get("daily_quota_remaining", 0) or 0)
+            self._refresh_divar_auth_banner()
+        except ApiClientError:
+            pass
         try:
             sched = await self.api.get_schedule()
             self.state.backend_online = True

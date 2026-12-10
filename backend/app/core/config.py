@@ -69,6 +69,14 @@ class Settings(BaseSettings):
     SCHEDULER_TICK_INTERVAL_SEC: float = 20.0
     SCHEDULER_MIN_INTERVAL_MINUTES: int = 10
 
+    # Authenticated Divar Contact Lookup Guardrails (strictly capped & rate-limited)
+    DIVAR_CONTACT_MIN_DELAY_SEC: float = 4.0
+    DIVAR_CONTACT_DEFAULT_DELAY_SEC: float = 5.0
+    DIVAR_CONTACT_MAX_PER_JOB: int = 25
+    DIVAR_CONTACT_DEFAULT_PER_JOB: int = 10
+    DIVAR_CONTACT_DAILY_QUOTA_DEFAULT: int = 25
+    DIVAR_CONTACT_DAILY_QUOTA_MAX: int = 50
+
     # Data Quality & Outlier Thresholds (Tehran residential sales, Toman)
     MIN_VALID_AREA_SQM: float = 15.0
     MAX_VALID_AREA_SQM: float = 2000.0
@@ -103,6 +111,24 @@ class Settings(BaseSettings):
     def enforce_min_schedule_interval(cls, v: int) -> int:
         """Enforce a hard minimum floor of 10 minutes between scheduled crawls."""
         return max(10, int(v))
+
+    @field_validator("DIVAR_CONTACT_MIN_DELAY_SEC")
+    @classmethod
+    def enforce_contact_min_delay(cls, v: float) -> float:
+        """Never allow contact lookup delay below 4.0 seconds."""
+        return max(4.0, float(v))
+
+    @field_validator("DIVAR_CONTACT_MAX_PER_JOB")
+    @classmethod
+    def enforce_contact_max_per_job(cls, v: int) -> int:
+        """Hard safety ceiling on phone lookups per crawl job."""
+        return max(1, min(25, int(v)))
+
+    @field_validator("DIVAR_CONTACT_DAILY_QUOTA_MAX")
+    @classmethod
+    def enforce_contact_daily_quota_max(cls, v: int) -> int:
+        """Hard safety ceiling on daily phone lookups per Divar account."""
+        return max(1, min(50, int(v)))
 
     def quality_thresholds_dict(self) -> dict[str, float | int]:
         """Return active quality thresholds for persistence in DataQualityReport."""

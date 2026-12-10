@@ -33,6 +33,7 @@ async def preview_export(
     max_price: Optional[int] = Query(default=None, ge=0),
     quality_flag: Optional[str] = Query(default=None),
     include_raw: bool = Query(default=False),
+    include_contacts: bool = Query(default=False),
     exclude_outliers: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -50,6 +51,7 @@ async def preview_export(
         max_price=max_price,
         quality_flag=quality_flag,
         include_raw=include_raw,
+        include_contacts=include_contacts,
         exclude_outliers=exclude_outliers,
     )
 
@@ -68,6 +70,7 @@ async def export_dataset(
     max_price: Optional[int] = Query(default=None, ge=0),
     quality_flag: Optional[str] = Query(default=None),
     include_raw: bool = Query(default=False),
+    include_contacts: bool = Query(default=False),
     exclude_outliers: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
@@ -87,6 +90,7 @@ async def export_dataset(
         max_price=max_price,
         quality_flag=quality_flag,
         include_raw=include_raw,
+        include_contacts=include_contacts,
         exclude_outliers=exclude_outliers,
     )
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")

@@ -122,6 +122,13 @@ class Listing(Base):
     description_length: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     normalized_description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
+    # F. Authenticated Seller Contact (opt-in, strictly rate-limited & count-capped)
+    contact_phone: Mapped[Optional[str]] = mapped_column(String(32), nullable=True, index=True)
+    contact_status: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    contact_fetched_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     # Quality, Deduplication & Tracking
     quality_flags: Mapped[list[str]] = mapped_column(JSON_TYPE, nullable=False, default=list)
     quality_score: Mapped[float] = mapped_column(Float, nullable=False, default=1.0, index=True)

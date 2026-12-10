@@ -123,6 +123,11 @@ class DatasetExportPage:
             value=False,
             disabled=True,
         )
+        self.include_contacts_cb = styled_checkbox(
+            label="Include collected seller phones (Raw / Cleaned only)",
+            value=False,
+            disabled=True,
+        )
         self.exclude_outliers_cb = styled_checkbox(
             label="Exclude flagged statistical outliers",
             value=False,
@@ -265,8 +270,10 @@ class DatasetExportPage:
     def _sync_tier_state(self) -> None:
         is_ml = self.tier_dd.value == "ml_ready"
         self.include_raw_cb.disabled = is_ml
+        self.include_contacts_cb.disabled = is_ml
         if is_ml:
             self.include_raw_cb.value = False
+            self.include_contacts_cb.value = False
         self._build_tier_cards()
         self._refresh_policy_banner()
 
@@ -338,7 +345,11 @@ class DatasetExportPage:
                     ft.Row(
                         wrap=True,
                         spacing=24,
-                        controls=[self.include_raw_cb, self.exclude_outliers_cb],
+                        controls=[
+                            self.include_raw_cb,
+                            self.include_contacts_cb,
+                            self.exclude_outliers_cb,
+                        ],
                     ),
                     self.output_dir_field,
                     ft.Container(
@@ -475,6 +486,7 @@ class DatasetExportPage:
             "min_price": to_int(self.min_price_field.value),
             "max_price": to_int(self.max_price_field.value),
             "include_raw": bool(self.include_raw_cb.value),
+            "include_contacts": bool(self.include_contacts_cb.value),
             "exclude_outliers": bool(self.exclude_outliers_cb.value),
         }
 

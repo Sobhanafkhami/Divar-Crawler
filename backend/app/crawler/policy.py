@@ -80,6 +80,17 @@ def validate_crawl_config(config: CrawlConfig, settings: Optional[Settings] = No
     if config.mode not in {"initial", "incremental"}:
         raise CompliancePolicyError("mode must be 'initial' or 'incremental'.")
 
+    if config.max_contact_fetches < 1 or config.max_contact_fetches > cfg.DIVAR_CONTACT_MAX_PER_JOB:
+        raise CompliancePolicyError(
+            f"max_contact_fetches must be between 1 and {cfg.DIVAR_CONTACT_MAX_PER_JOB} per job."
+        )
+
+    if config.contact_delay_sec < cfg.DIVAR_CONTACT_MIN_DELAY_SEC:
+        raise CompliancePolicyError(
+            f"contact_delay_sec {config.contact_delay_sec}s violates minimum permitted "
+            f"contact lookup rate limit ({cfg.DIVAR_CONTACT_MIN_DELAY_SEC}s)."
+        )
+
 
 def inspect_response_for_restriction(
     status_code: int, body: str, url: str = ""

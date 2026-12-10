@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 import flet as ft
 
@@ -11,7 +11,9 @@ from frontend.app.components.ui_kit import (
     build_tag_chip,
     primary_button,
     secondary_button,
+    set_button_loading,
 )
+from frontend.app.services.api_client import ApiClient, ApiClientError
 from frontend.app.theme.tokens import (
     ACCENT_CYAN,
     BG_ELEVATED,
@@ -31,6 +33,7 @@ from frontend.app.theme.tokens import (
     TEXT_SECONDARY,
     format_timestamp,
     format_toman,
+    show_toast,
 )
 
 
@@ -111,8 +114,14 @@ def _kv_row(label: str, value: Any, mono: bool = False) -> ft.Row:
     )
 
 
-def open_listing_detail_dialog(page: ft.Page, detail_payload: dict[str, Any]) -> None:
-    """Show a modern AlertDialog with normalized vs raw fields, flags, and snapshots."""
+def open_listing_detail_dialog(
+    page: ft.Page,
+    detail_payload: dict[str, Any],
+    *,
+    api: ApiClient | None = None,
+    on_contact_updated: Callable[[], None] | None = None,
+) -> None:
+    """Show a modern AlertDialog with normalized vs raw fields, seller contact lookup, flags, and snapshots."""
     listing = detail_payload.get("listing", {})
     snapshots = detail_payload.get("snapshots", [])
 
@@ -228,6 +237,110 @@ def open_listing_detail_dialog(page: ft.Page, detail_payload: dict[str, Any]) ->
         ),
     )
 
+    # Seller Contact Box (on-demand authenticated Divar phone lookup)
+    initial_phone = listing.get("contact_phone")
+    initial_cstatus = listing.get("contact_status")
+    initial_cfetched = format_timestamp(listing.get("contact_fetched_at"), fallback="—")
+
+    contact_phone_text = ft.Text(
+        str(initial_phone) if initial_phone else "Not collected yet",
+        size=15 if initial_phone else 13,
+        weight=ft.FontWeight.BOLD if initial_phone else ft.FontWeight.W_500,
+        font_family=FONT_MONO if initial_phone else None,
+        color=ACCENT_CYAN if initial_phone else TEXT_SECONDARY,
+        selectable=True,
+    )
+    contact_meta_text = ft.Text(
+        (
+            f"Status: {initial_cstatus or 'fetched'} · Fetched: {initial_cfetched}"
+            if initial_phone or initial_cstatus
+            else "Requires an active Divar Account session. Respects daily safety quota."
+        ),
+        size=11,
+        color=TEXT_MUTED,
+    )
+
+    fetch_contact_btn = secondary_button(
+        "Refresh Phone" if initial_phone else "Fetch Phone Number",
+        icon=ft.Icons.CALL_ROUNDED,
+        disabled=(api is None or not bool(lid)),
+    )
+
+    async def _do_fetch_contact(_e: ft.ControlEvent) -> None:
+        if api is None or not lid:
+            return
+        default_lbl = "Refresh Phone" if listing.get("contact_phone") else "Fetch Phone Number"
+        set_button_loading(fetch_contact_btn, True, default_lbl, "Fetching...")
+        if hasattr(page, "update"):
+            page.update()
+        try:
+            res = await api.fetch_listing_contact(
+                lid,
+                force_refresh=bool(listing.get("contact_phone")),
+            )
+            phone_val = res.get("contact_phone")
+            c_status = str(res.get("contact_status") or "unknown")
+            remaining = res.get("daily_quota_remaining")
+            limit = res.get("daily_quota_limit")
+            if phone_val:
+                listing["contact_phone"] = phone_val
+                contact_phone_text.value = str(phone_val)
+                contact_phone_text.size = 15
+                contact_phone_text.weight = ft.FontWeight.BOLD
+                contact_phone_text.font_family = FONT_MONO
+                contact_phone_text.color = ACCENT_CYAN
+            else:
+                contact_phone_text.value = f"Unavailable ({c_status})"
+                contact_phone_text.color = COLOR_WARNING
+            contact_meta_text.value = (
+                f"{res.get('message') or c_status} · Daily quota left: {remaining}/{limit}"
+            )
+            show_toast(page, str(res.get("message") or "Contact lookup finished."), is_error=not bool(res.get("ok")))
+            if on_contact_updated is not None:
+                on_contact_updated()
+        except ApiClientError as exc:
+            contact_meta_text.value = str(exc)
+            show_toast(page, str(exc), is_error=True)
+        finally:
+            final_lbl = "Refresh Phone" if listing.get("contact_phone") else "Fetch Phone Number"
+            set_button_loading(fetch_contact_btn, False, final_lbl)
+            if hasattr(page, "update"):
+                page.update()
+
+    fetch_contact_btn.on_click = _do_fetch_contact
+
+    contact_box = ft.Container(
+        bgcolor=BG_ELEVATED,
+        border=ft.Border.all(
+            1,
+            ft.Colors.with_opacity(0.35, ACCENT_CYAN) if initial_phone else BORDER_SUBTLE,
+        ),
+        border_radius=ft.BorderRadius.all(RADIUS_LG),
+        padding=ft.Padding.all(14),
+        content=ft.Row(
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            spacing=12,
+            controls=[
+                ft.Column(
+                    spacing=4,
+                    expand=True,
+                    controls=[
+                        ft.Text(
+                            "SELLER CONTACT (DIVAR ACCOUNT)",
+                            size=11,
+                            weight=ft.FontWeight.W_600,
+                            color=TEXT_MUTED,
+                        ),
+                        contact_phone_text,
+                        contact_meta_text,
+                    ],
+                ),
+                fetch_contact_btn,
+            ],
+        ),
+    )
+
     snap_controls: list[ft.Control] = []
     for snap in snapshots[:15]:
         delta = snap.get("price_delta")
@@ -330,6 +443,7 @@ def open_listing_detail_dialog(page: ft.Page, detail_payload: dict[str, Any]) ->
                 spacing=14,
                 controls=[
                     hero_strip,
+                    contact_box,
                     flags_section,
                     amenities_row,
                     ft.ResponsiveRow(spacing=12, run_spacing=12, controls=[left_panel, right_panel]),

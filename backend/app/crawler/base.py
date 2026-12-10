@@ -44,6 +44,9 @@ class CrawlConfig:
     mode: str = "incremental"  # "initial" or "incremental"
     stop_on_seen_threshold: int = 10
     fixture_dir: Optional[str] = None
+    collect_phone_numbers: bool = False
+    max_contact_fetches: int = 10
+    contact_delay_sec: float = 5.0
 
 
 @dataclass

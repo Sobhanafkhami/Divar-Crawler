@@ -10,6 +10,7 @@ from frontend.app.pages.crawler_config import CrawlerConfigPage
 from frontend.app.pages.dashboard import DashboardPage
 from frontend.app.pages.data_quality import DataQualityPage
 from frontend.app.pages.dataset_export import DatasetExportPage
+from frontend.app.pages.divar_account import DivarAccountPage
 from frontend.app.pages.listings_explorer import ListingsExplorerPage
 from frontend.app.pages.live_monitoring import LiveMonitoringPage
 from frontend.app.services.api_client import ApiClient, ApiClientError
@@ -32,6 +33,7 @@ def build_shell(page: ft.Page, api: ApiClient | None = None) -> tuple[ft.Row, li
         ListingsExplorerPage(client, state),
         DataQualityPage(client, state),
         DatasetExportPage(client, state),
+        DivarAccountPage(client, state),
     ]
     for p in pages:
         p.page = page
@@ -55,12 +57,21 @@ def build_shell(page: ft.Page, api: ApiClient | None = None) -> tuple[ft.Row, li
         if page is not None:
             page.update()
 
+    async def _sync_divar_auth_quiet() -> None:
+        try:
+            auth_data = await client.get_divar_auth_status()
+            pages[6].apply_session(auth_data)
+        except ApiClientError:
+            pass
+
     async def check_health_and_sync() -> None:
         try:
             await client.health()
             state.backend_online = True
         except ApiClientError:
             state.backend_online = False
+        if state.backend_online:
+            await _sync_divar_auth_quiet()
         _sync_shell_status()
         await pages[state.active_tab_index].refresh()
         if page is not None:
@@ -80,6 +91,7 @@ def build_shell(page: ft.Page, api: ApiClient | None = None) -> tuple[ft.Row, li
     def _sync_shell_status() -> None:
         sidebar.set_backend_status(state.backend_online)
         sidebar.set_worker_state(state.active_worker_state)
+        sidebar.set_divar_auth_status(state.divar_authenticated)
 
         if state.backend_online is False:
             offline_banner_host.visible = True
@@ -144,6 +156,8 @@ def build_shell(page: ft.Page, api: ApiClient | None = None) -> tuple[ft.Row, li
             state.backend_online = True
         except ApiClientError:
             state.backend_online = False
+        if state.backend_online:
+            await _sync_divar_auth_quiet()
         _sync_shell_status()
         await pages[0].refresh()
         _sync_shell_status()

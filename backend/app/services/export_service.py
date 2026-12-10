@@ -54,7 +54,16 @@ ML_LEAKAGE_COLUMNS = (
     "raw_payload",
     "description",
     "normalized_description",
+    "contact_phone",
+    "contact_status",
+    "contact_fetched_at",
 )
+
+CONTACT_EXPORT_COLUMNS = [
+    "contact_phone",
+    "contact_status",
+    "contact_fetched_at",
+]
 
 CLEANED_NORMALIZED_COLUMNS = [
     "listing_id",
@@ -189,10 +198,14 @@ class ExportService:
             return val.isoformat()
         return val
 
-    def _columns_for_tier(self, dataset_type: str, include_raw: bool) -> list[str]:
+    def _columns_for_tier(
+        self, dataset_type: str, include_raw: bool, include_contacts: bool = False
+    ) -> list[str]:
         if dataset_type == "ml_ready":
             return list(ML_READY_COLUMNS)
         cols = list(CLEANED_NORMALIZED_COLUMNS)
+        if include_contacts:
+            cols.extend(CONTACT_EXPORT_COLUMNS)
         if dataset_type == "raw" or include_raw:
             cols.extend(RAW_EXTRA_COLUMNS)
         return cols
@@ -203,9 +216,12 @@ class ExportService:
         *,
         dataset_type: str,
         include_raw: bool,
+        include_contacts: bool = False,
         for_tabular: bool,
     ) -> tuple[list[str], list[dict[str, Any]]]:
-        cols = self._columns_for_tier(dataset_type, include_raw)
+        cols = self._columns_for_tier(
+            dataset_type, include_raw, include_contacts=include_contacts
+        )
         records: list[dict[str, Any]] = []
         for item in listings:
             rec: dict[str, Any] = {}
@@ -226,6 +242,7 @@ class ExportService:
         format: str = "parquet",
         dataset_type: str = "ml_ready",
         include_raw: bool = False,
+        include_contacts: bool = False,
         exclude_outliers: bool = False,
         **filters: Any,
     ) -> dict[str, Any]:
@@ -240,6 +257,7 @@ class ExportService:
             listings[:5],
             dataset_type=dataset_type,
             include_raw=include_raw and dataset_type != "ml_ready",
+            include_contacts=include_contacts and dataset_type != "ml_ready",
             for_tabular=False,
         )
         return {
@@ -258,6 +276,7 @@ class ExportService:
         format: str = "csv",
         dataset_type: str = "cleaned",
         include_raw: bool = False,
+        include_contacts: bool = False,
         exclude_outliers: bool = False,
         **filters: Any,
     ) -> tuple[bytes, str, int]:
@@ -270,10 +289,12 @@ class ExportService:
             **filters,
         )
         effective_include_raw = include_raw and dataset_type != "ml_ready"
+        effective_include_contacts = include_contacts and dataset_type != "ml_ready"
         cols, records = self._rows_to_records(
             listings,
             dataset_type=dataset_type,
             include_raw=effective_include_raw,
+            include_contacts=effective_include_contacts,
             for_tabular=(format != "json"),
         )
 

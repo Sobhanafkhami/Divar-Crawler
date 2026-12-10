@@ -40,6 +40,22 @@ class CrawlerStartRequest(BaseModel):
     mode: str = Field(default="incremental", pattern="^(initial|incremental)$")
     stop_on_seen_threshold: int = Field(default=10, ge=1, le=100)
     fixture_dir: Optional[str] = None
+    collect_phone_numbers: bool = Field(
+        default=False,
+        description="Opt-in limited seller phone lookup using the connected Divar account.",
+    )
+    max_contact_fetches: int = Field(
+        default=10,
+        ge=1,
+        le=25,
+        description="Strict per-job cap on seller contact lookups (1-25).",
+    )
+    contact_delay_sec: float = Field(
+        default=5.0,
+        ge=4.0,
+        le=30.0,
+        description="Minimum delay in seconds between contact lookups (>= 4.0s).",
+    )
 
 
 class CollectionJobRead(ORMModel):
@@ -120,6 +136,22 @@ class ScheduleCrawlConfigSchema(BaseModel):
     mode: str = Field(default="incremental", pattern="^(initial|incremental)$")
     stop_on_seen_threshold: int = Field(default=10, ge=1, le=100)
     fixture_dir: Optional[str] = None
+    collect_phone_numbers: bool = Field(
+        default=False,
+        description="Opt-in limited seller phone lookup using the connected Divar account.",
+    )
+    max_contact_fetches: int = Field(
+        default=10,
+        ge=1,
+        le=25,
+        description="Strict per-job cap on seller contact lookups (1-25).",
+    )
+    contact_delay_sec: float = Field(
+        default=5.0,
+        ge=4.0,
+        le=30.0,
+        description="Minimum delay in seconds between contact lookups (>= 4.0s).",
+    )
 
 
 class CrawlerScheduleUpdateRequest(BaseModel):
@@ -158,6 +190,9 @@ class CrawlerScheduleUpdateRequest(BaseModel):
             mode=self.crawl_config.mode,
             stop_on_seen_threshold=self.crawl_config.stop_on_seen_threshold,
             fixture_dir=self.crawl_config.fixture_dir,
+            collect_phone_numbers=self.crawl_config.collect_phone_numbers,
+            max_contact_fetches=self.crawl_config.max_contact_fetches,
+            contact_delay_sec=self.crawl_config.contact_delay_sec,
         )
         try:
             validate_crawl_config(cfg)

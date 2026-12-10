@@ -43,6 +43,7 @@ NAV_ITEMS: tuple[NavItemSpec, ...] = (
     NavItemSpec(3, "DATA & ML", "Listings Explorer", ft.Icons.TABLE_CHART_OUTLINED, ft.Icons.TABLE_CHART_ROUNDED),
     NavItemSpec(4, "DATA & ML", "Data Quality", ft.Icons.FACT_CHECK_OUTLINED, ft.Icons.FACT_CHECK_ROUNDED),
     NavItemSpec(5, "DATA & ML", "Dataset Export", ft.Icons.DOWNLOAD_OUTLINED, ft.Icons.DOWNLOAD_ROUNDED),
+    NavItemSpec(6, "ACCOUNT", "Divar Account", ft.Icons.PERSON_OUTLINE_ROUNDED, ft.Icons.PERSON_ROUNDED),
 )
 
 
@@ -68,6 +69,7 @@ class NavigationSidebar:
         self.collapsed: bool = False
         self.backend_online: bool | None = None
         self.worker_state: str = "idle"
+        self.divar_authenticated: bool = False
 
         self._nav_host = ft.Column(spacing=4, expand=True)
         self._header_host = ft.Container()
@@ -115,6 +117,10 @@ class NavigationSidebar:
         self.worker_state = (worker_state or "idle").lower()
         self._rebuild_nav_items()
         self._rebuild_footer()
+
+    def set_divar_auth_status(self, authenticated: bool) -> None:
+        self.divar_authenticated = bool(authenticated)
+        self._rebuild_nav_items()
 
     def _handle_collapse_click(self, _e: ft.ControlEvent) -> None:
         new_val = not self.collapsed
@@ -191,6 +197,7 @@ class NavigationSidebar:
     def _build_nav_tile(self, spec: NavItemSpec) -> ft.Container:
         selected = spec.index == self.active_index
         is_live_active = spec.index == 2 and self.worker_state in {"running", "paused", "stopping"}
+        is_account_connected = spec.index == 6 and self.divar_authenticated
 
         icon_color = ACCENT_PRIMARY_LIGHT if selected else TEXT_SECONDARY
         icon_name = spec.selected_icon if selected else spec.icon
@@ -203,7 +210,16 @@ class NavigationSidebar:
                 bgcolor=ACCENT_CYAN if self.worker_state == "running" else COLOR_WARNING,
             )
             if is_live_active
-            else None
+            else (
+                ft.Container(
+                    width=7,
+                    height=7,
+                    border_radius=ft.BorderRadius.all(RADIUS_PILL),
+                    bgcolor=COLOR_SUCCESS,
+                )
+                if is_account_connected
+                else None
+            )
         )
 
         if self.collapsed:

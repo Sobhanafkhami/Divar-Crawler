@@ -76,6 +76,9 @@ class ListingSummaryRead(ORMModel):
     is_outlier: bool
     is_duplicate: bool
     observation_count: int
+    contact_phone: Optional[str] = None
+    contact_status: Optional[str] = None
+    contact_fetched_at: Optional[datetime] = None
 
 
 class ListingDetailRead(ListingSummaryRead):

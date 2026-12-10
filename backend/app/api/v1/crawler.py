@@ -52,6 +52,9 @@ async def start_crawler(
         mode=payload.mode,
         stop_on_seen_threshold=payload.stop_on_seen_threshold,
         fixture_dir=payload.fixture_dir,
+        collect_phone_numbers=payload.collect_phone_numbers,
+        max_contact_fetches=payload.max_contact_fetches,
+        contact_delay_sec=payload.contact_delay_sec,
     )
     res = await service.start(db, cfg)
     return CrawlerStartResponse(**res)

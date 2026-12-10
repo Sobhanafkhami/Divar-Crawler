@@ -27,6 +27,7 @@ from frontend.app.components.ui_kit import (
 from frontend.app.services.api_client import ApiClient, ApiClientError
 from frontend.app.state.app_state import AppState
 from frontend.app.theme.tokens import (
+    ACCENT_CYAN,
     ACCENT_PRIMARY,
     COLOR_INFO,
     FONT_MONO,
@@ -139,7 +140,18 @@ class ListingsExplorerPage:
                 ft.dropdown.Option(key="area_sqm:desc", text="Area: Largest First"),
                 ft.dropdown.Option(key="quality_score:desc", text="Quality Score: Highest"),
             ],
-            col={"xs": 12, "sm": 4, "md": 5},
+            col={"xs": 12, "sm": 4, "md": 3},
+            on_select=self._on_filter_click,
+        )
+        self.phone_filter_dd = styled_dropdown(
+            label="Phone Status",
+            value="",
+            options=[
+                ft.dropdown.Option(key="", text="All Listings"),
+                ft.dropdown.Option(key="true", text="With Phone Only"),
+                ft.dropdown.Option(key="false", text="Without Phone"),
+            ],
+            col={"xs": 12, "sm": 4, "md": 2},
             on_select=self._on_filter_click,
         )
 
@@ -158,6 +170,7 @@ class ListingsExplorerPage:
                     self.min_year_field,
                     self.date_from_field,
                     self.sort_dd,
+                    self.phone_filter_dd,
                 ],
             ),
         )
@@ -213,6 +226,7 @@ class ListingsExplorerPage:
                 ft.DataColumn(label=ft.Text("Price (Toman)")),
                 ft.DataColumn(label=ft.Text("Status")),
                 ft.DataColumn(label=ft.Text("Link")),
+                ft.DataColumn(label=ft.Text("Phone")),
                 ft.DataColumn(label=ft.Text("Inspect")),
             ],
         )
@@ -313,6 +327,8 @@ class ListingsExplorerPage:
             if (field.value or "").strip():
                 count += 1
         if self.sort_dd.value and self.sort_dd.value != "collected_at:desc":
+            count += 1
+        if (self.phone_filter_dd.value or "").strip():
             count += 1
         return count
 
@@ -420,6 +436,8 @@ class ListingsExplorerPage:
         date_from = (self.date_from_field.value or "").strip()
         val_choice = (self.validity_dd.value or "").strip()
         is_valid = True if val_choice == "true" else (False if val_choice == "false" else None)
+        phone_choice = (self.phone_filter_dd.value or "").strip()
+        has_phone = True if phone_choice == "true" else (False if phone_choice == "false" else None)
 
         sort_raw = self.sort_dd.value or "collected_at:desc"
         if ":" in sort_raw:
@@ -432,6 +450,7 @@ class ListingsExplorerPage:
             "district": (self.district_dd.value or "").strip() or None,
             "neighborhood": (self.neighborhood_field.value or "").strip() or None,
             "is_valid": is_valid,
+            "has_phone": has_phone,
             "min_price": to_int(self.min_price_field.value),
             "max_price": to_int(self.max_price_field.value),
             "min_area": to_float(self.min_area_field.value),
@@ -531,6 +550,15 @@ class ListingsExplorerPage:
                             )
                         ),
                         ft.DataCell(
+                            ft.Text(
+                                str(item.get("contact_phone") or "—"),
+                                size=12,
+                                font_family=FONT_MONO,
+                                color=ACCENT_CYAN if item.get("contact_phone") else TEXT_MUTED,
+                                selectable=bool(item.get("contact_phone")),
+                            )
+                        ),
+                        ft.DataCell(
                             secondary_button(
                                 "Inspect",
                                 icon=ft.Icons.VISIBILITY_OUTLINED,
@@ -553,7 +581,12 @@ class ListingsExplorerPage:
         try:
             detail = await self.api.get_listing_detail(listing_id)
             if self.page is not None:
-                open_listing_detail_dialog(self.page, detail)
+                open_listing_detail_dialog(
+                    self.page,
+                    detail,
+                    api=self.api,
+                    on_contact_updated=lambda: self.page.run_task(self.refresh) if self.page else None,
+                )
         except ApiClientError as exc:
             show_toast(self.page, str(exc), is_error=True)
 
@@ -613,6 +646,7 @@ class ListingsExplorerPage:
             field.error = None
         self.district_dd.value = ""
         self.validity_dd.value = ""
+        self.phone_filter_dd.value = ""
         self.sort_dd.value = "collected_at:desc"
         self.current_page = 1
         self._refresh_toggle_label()

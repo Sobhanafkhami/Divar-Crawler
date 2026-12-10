@@ -8,9 +8,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.api.deps import get_divar_auth_service
 from backend.app.core.security import verify_api_key
 from backend.app.database.session import get_db
+from backend.app.schemas.divar_auth import ListingContactFetchResponse
 from backend.app.schemas.listing import ListingDetailResponse, ListingListResponse
+from backend.app.services.divar_auth_service import DivarAuthService
 from backend.app.services.listing_service import ListingService
 
 router = APIRouter(
@@ -36,6 +39,7 @@ async def list_listings(
     date_from: Optional[datetime] = Query(default=None),
     date_to: Optional[datetime] = Query(default=None),
     is_valid: Optional[bool] = Query(default=None),
+    has_phone: Optional[bool] = Query(default=None),
     min_quality_score: Optional[float] = Query(default=None, ge=0.0, le=1.0),
     quality_flag: Optional[str] = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -60,6 +64,7 @@ async def list_listings(
         date_from=date_from,
         date_to=date_to,
         is_valid=is_valid,
+        has_phone=has_phone,
         min_quality_score=min_quality_score,
         quality_flag=quality_flag,
         page=page,
@@ -78,3 +83,20 @@ async def get_listing_detail(
 ) -> ListingDetailResponse:
     res = await ListingService().get_listing_detail(db, listing_id, source=source)
     return ListingDetailResponse(**res)
+
+
+@router.post("/{listing_id}/fetch-contact", response_model=ListingContactFetchResponse)
+async def fetch_listing_contact(
+    listing_id: str,
+    source: str = Query(default="divar"),
+    force_refresh: bool = Query(default=False),
+    db: AsyncSession = Depends(get_db),
+    auth_service: DivarAuthService = Depends(get_divar_auth_service),
+) -> ListingContactFetchResponse:
+    res = await auth_service.fetch_contact_for_listing(
+        db,
+        listing_id,
+        source=source,
+        force_refresh=force_refresh,
+    )
+    return ListingContactFetchResponse(**res)

@@ -9,7 +9,12 @@ from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from backend.app.core.exceptions import JobConflictError, ResourceNotFoundError
+from backend.app.core.exceptions import (
+    CompliancePolicyError,
+    DomainError,
+    JobConflictError,
+    ResourceNotFoundError,
+)
 from backend.app.core.logging import get_logger
 from backend.app.crawler.base import CrawlConfig, CrawlRunStats, DiscoveredListingRef, RawListingRecord
 from backend.app.crawler.engine import CrawlerEngine
@@ -21,6 +26,7 @@ from backend.app.database.seed import seed_sources
 from backend.app.repositories.job_repo import JobRepository
 from backend.app.repositories.listing_repo import ListingRepository
 from backend.app.repositories.neighborhood_repo import NeighborhoodRepository
+from backend.app.services.divar_auth_service import DivarAuthService
 from backend.app.services.quality_service import QualityService
 
 logger = get_logger(__name__)
@@ -29,13 +35,18 @@ logger = get_logger(__name__)
 class CrawlerWorkerManager:
     """Runs one background crawl task at a time without blocking FastAPI's event loop."""
 
-    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        divar_auth_service: Optional[DivarAuthService] = None,
+    ) -> None:
         self._session_factory = session_factory
         self._registry = AdapterRegistry()
         self._job_repo = JobRepository()
         self._listing_repo = ListingRepository()
         self._nb_repo = NeighborhoodRepository()
         self._quality_service = QualityService()
+        self._divar_auth_service = divar_auth_service or DivarAuthService()
 
         self._active_task: Optional[asyncio.Task] = None
         self._active_engine: Optional[CrawlerEngine] = None
@@ -65,6 +76,21 @@ class CrawlerWorkerManager:
         adapter = self._registry.create(config.adapter)
 
         async with self._session_factory() as session:
+            if config.collect_phone_numbers:
+                auth_status = await self._divar_auth_service.get_status(session)
+                if not auth_status["authenticated"]:
+                    raise DomainError(
+                        "Divar account login is required to collect seller phone numbers. "
+                        "Please sign in on the Divar Account screen first.",
+                        status_code=401,
+                    )
+                if auth_status["daily_quota_remaining"] <= 0:
+                    raise CompliancePolicyError(
+                        f"Daily contact safety quota reached "
+                        f"({auth_status['daily_fetches_used']}/{auth_status['daily_quota_limit']}). "
+                        "Disable phone collection or wait until daily quota resets."
+                    )
+
             await seed_sources(session)
             await session.commit()
             await self._job_repo.create_job(
@@ -123,14 +149,110 @@ class CrawlerWorkerManager:
                 return True
             return False
 
+        contact_state = {
+            "attempts": 0,
+            "fetched": 0,
+            "halted": False,
+            "cap_logged": False,
+        }
+
         async def handle_record(raw: RawListingRecord) -> str:
             processed = processor.process(raw)
             if not record_matches_scope(raw, processed.district_number, processed.neighborhood):
                 return "skipped"
             async with self._session_factory() as session:
-                _, outcome = await self._listing_repo.upsert_with_snapshot(
+                listing, outcome = await self._listing_repo.upsert_with_snapshot(
                     session, processed, job_id=job_id
                 )
+
+                if (
+                    config.collect_phone_numbers
+                    and not contact_state["halted"]
+                    and not listing.contact_phone
+                ):
+                    if contact_state["attempts"] >= config.max_contact_fetches:
+                        if not contact_state["cap_logged"]:
+                            contact_state["cap_logged"] = True
+                            await self._job_repo.add_log(
+                                session,
+                                job_id=job_id,
+                                level="INFO",
+                                event="contact_cap_reached",
+                                message=(
+                                    f"Reached per-job contact fetch cap "
+                                    f"({config.max_contact_fetches}); continuing listing crawl without phone lookups."
+                                ),
+                                details={"fetched": contact_state["fetched"]},
+                            )
+                    else:
+                        try:
+                            contact_res = await self._divar_auth_service.fetch_contact_for_listing(
+                                session,
+                                listing.listing_id,
+                                source=config.source,
+                                min_delay_sec=config.contact_delay_sec,
+                                respect_spacing=(config.adapter != "divar_fixture"),
+                            )
+                            if not contact_res["already_cached"]:
+                                contact_state["attempts"] += 1
+                            c_status = contact_res["contact_status"]
+                            if c_status == "fetched" and contact_res["contact_phone"]:
+                                contact_state["fetched"] += 1
+                                await self._job_repo.add_log(
+                                    session,
+                                    job_id=job_id,
+                                    level="INFO",
+                                    event="contact_fetched",
+                                    message=(
+                                        f"Collected seller phone for {listing.listing_id} "
+                                        f"({contact_state['attempts']}/{config.max_contact_fetches} job cap, "
+                                        f"{contact_res['daily_fetches_used']}/{contact_res['daily_quota_limit']} daily)."
+                                    ),
+                                    details={"listing_id": listing.listing_id},
+                                )
+                            elif c_status in ("auth_required", "rate_limited", "captcha_required"):
+                                contact_state["halted"] = True
+                                await self._job_repo.add_log(
+                                    session,
+                                    job_id=job_id,
+                                    level="WARNING",
+                                    event="contact_fetch_halted",
+                                    message=(
+                                        f"Halted phone collection on {listing.listing_id} "
+                                        f"({c_status}): {contact_res['message']}"
+                                    ),
+                                    details={"listing_id": listing.listing_id, "status": c_status},
+                                )
+                            else:
+                                await self._job_repo.add_log(
+                                    session,
+                                    job_id=job_id,
+                                    level="INFO",
+                                    event="contact_unavailable",
+                                    message=(
+                                        f"No phone exposed for {listing.listing_id} ({c_status})."
+                                    ),
+                                    details={"listing_id": listing.listing_id, "status": c_status},
+                                )
+                        except (CompliancePolicyError, DomainError) as exc:
+                            contact_state["halted"] = True
+                            await self._job_repo.add_log(
+                                session,
+                                job_id=job_id,
+                                level="WARNING",
+                                event="contact_fetch_halted",
+                                message=f"Halted phone collection cleanly: {exc.message}",
+                                details={"listing_id": listing.listing_id},
+                            )
+                        except Exception as exc:
+                            await self._job_repo.add_log(
+                                session,
+                                job_id=job_id,
+                                level="ERROR",
+                                event="contact_fetch_error",
+                                message=f"Contact lookup failed for {listing.listing_id}: {exc}",
+                                details={"listing_id": listing.listing_id},
+                            )
             return outcome
 
         async def handle_log(

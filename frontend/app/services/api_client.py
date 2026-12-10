@@ -106,6 +106,48 @@ class ApiClient:
     async def get_listing_detail(self, listing_id: str) -> dict[str, Any]:
         return await self._request("GET", f"/api/v1/listings/{listing_id}")
 
+    async def fetch_listing_contact(
+        self, listing_id: str, *, force_refresh: bool = False
+    ) -> dict[str, Any]:
+        return await self._request(
+            "POST",
+            f"/api/v1/listings/{listing_id}/fetch-contact",
+            params={"force_refresh": "true" if force_refresh else "false"},
+        )
+
+    async def get_divar_auth_status(self) -> dict[str, Any]:
+        return await self._request("GET", "/api/v1/divar-auth/status")
+
+    async def request_divar_otp(self, phone: str) -> dict[str, Any]:
+        return await self._request(
+            "POST", "/api/v1/divar-auth/otp/request", json_body={"phone": phone}
+        )
+
+    async def confirm_divar_otp(self, phone: str, code: str) -> dict[str, Any]:
+        return await self._request(
+            "POST",
+            "/api/v1/divar-auth/otp/confirm",
+            json_body={"phone": phone, "code": code},
+        )
+
+    async def import_divar_token(
+        self, token_input: str, *, phone_hint: Optional[str] = None
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"token_input": token_input}
+        if phone_hint and phone_hint.strip():
+            payload["phone_hint"] = phone_hint.strip()
+        return await self._request("POST", "/api/v1/divar-auth/token", json_body=payload)
+
+    async def update_divar_auth_settings(self, daily_quota_limit: int) -> dict[str, Any]:
+        return await self._request(
+            "PUT",
+            "/api/v1/divar-auth/settings",
+            json_body={"daily_quota_limit": daily_quota_limit},
+        )
+
+    async def logout_divar(self) -> dict[str, Any]:
+        return await self._request("POST", "/api/v1/divar-auth/logout")
+
     async def get_data_quality(
         self, quality_flag: Optional[str] = None, page: int = 1, page_size: int = 50
     ) -> dict[str, Any]:

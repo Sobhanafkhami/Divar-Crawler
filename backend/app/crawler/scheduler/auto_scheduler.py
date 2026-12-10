@@ -148,6 +148,9 @@ def build_crawl_config_from_dict(data: dict[str, Any]) -> CrawlConfig:
         mode=str(payload.get("mode") or "incremental"),
         stop_on_seen_threshold=int(payload.get("stop_on_seen_threshold", 10)),
         fixture_dir=payload.get("fixture_dir"),
+        collect_phone_numbers=bool(payload.get("collect_phone_numbers", False)),
+        max_contact_fetches=int(payload.get("max_contact_fetches", 10)),
+        contact_delay_sec=float(payload.get("contact_delay_sec", 5.0)),
     )
     validate_crawl_config(cfg)
     return cfg
